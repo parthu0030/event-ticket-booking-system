@@ -1,27 +1,50 @@
 # Gather: Event Ticket Booking System
 
-Gather is a full-stack event ticket booking system built for the Incubyte technical assessment. Users browse upcoming events and book tickets. Admins manage events and seat capacity.
+Gather is a full-stack event ticket booking system built for the Incubyte technical assessment. People browse and search upcoming events, book tickets and cancel bookings. Administrators create and manage events and their seat capacity.
 
-> **Project status: Phase 1 (foundation) complete.**
-> The project structure, database schema, API foundation (health check, error handling, response format), frontend routing and design system are in place and verified.
-> Authentication, the events API and booking logic are **not implemented yet**. The frontend pages are placeholders until those APIs exist.
+> **Project status: backend and frontend implemented and verified locally.**
+> The backend has 65 passing tests (Vitest + Supertest). The frontend builds and lints cleanly and was checked end to end in the browser against the real API. See [docs/TEST_REPORT.md](docs/TEST_REPORT.md).
+> There is no payment step: a booking is confirmed as soon as seats are reserved.
 
 | Area | Status |
 | --- | --- |
 | Project structure, tooling and scripts | Done |
-| Prisma schema and initial SQLite migration (`User`, `Event`, `Booking`) | Done |
-| API health endpoint, centralized error handling, CORS | Done (tested) |
-| Frontend routing, layouts and design system | Done (placeholder pages) |
-| Authentication (register, login, JWT, roles, protected routes) | Not started |
-| Event management (CRUD, search, filters, seats, unique codes) | Not started |
-| Ticket booking (book, history, cancel, seat restoration) | Not started |
+| Database schema and migrations (`User`, `Event`, `Booking`) | Done |
+| Authentication: register, login, JWT, `USER`/`ADMIN` roles | Done (tested) |
+| Events: listing, search and filters, cities, event details | Done (tested) |
+| Admin: create, edit, delete, add seats | Done (tested) |
+| Booking and cancellation in database transactions | Done (tested, including concurrent requests) |
+| Frontend: all pages connected to the API | Done (verified manually) |
+
+## Features
+
+**Everyone**
+
+- Homepage with a featured-events carousel, category tiles, the most popular events and quick date and category filters.
+- Explore page with text search and filters for category, date, city, price range, plus removable filter chips and an empty state.
+- Event details: date and time, venue and address, organizer, description, price, seat availability and booking rules.
+- City selector in the header, built from the cities that have upcoming events.
+
+**Signed-in users**
+
+- Book 1–10 tickets per booking, never more than the seats left. Past and sold-out events cannot be booked.
+- My bookings: upcoming, past and cancelled bookings, with details.
+- Cancel a confirmed booking for an event that has not started. The seats go back on sale.
+
+**Administrators**
+
+- Dashboard with upcoming events, tickets booked, remaining capacity, and lists of the next and low-availability events.
+- Create and edit events, with field-level validation that mirrors the API.
+- Add seats to an event. Delete an event with a confirmation step. Events that have bookings cannot be deleted, so booking history is preserved.
+
+Public registration always creates a regular `USER`. Administrators are created from the command line (see [Create an admin account](#3-create-an-admin-account)).
 
 ## Tech stack
 
 | Layer | Technology |
 | --- | --- |
 | Frontend | React 19, Vite 8, JavaScript, Tailwind CSS 4, React Router 8, Axios, Lucide React |
-| Backend | Node.js, Express 5, JavaScript (ES Modules), Zod 4, JWT, bcrypt |
+| Backend | Node.js, Express 5, JavaScript (ES Modules), Zod 4, JWT (jsonwebtoken), bcrypt |
 | Database | SQLite through Prisma ORM 7 (`@prisma/adapter-better-sqlite3`) |
 | Testing | Vitest 4, Supertest |
 
@@ -29,7 +52,7 @@ Gather is a full-stack event ticket booking system built for the Incubyte techni
 
 ```
 event-ticket-booking-system/
-├── backend/        Express API, Prisma schema and migrations, tests
+├── backend/        Express API, Prisma schema and migrations, scripts, tests
 ├── frontend/       React + Vite web client
 ├── docs/           API, database and test documentation
 ├── prompts/        Complete, unmodified AI conversation exports
@@ -56,7 +79,7 @@ Run the backend and the frontend in two terminals.
 ```bash
 cd backend
 npm install                 # also generates the Prisma client
-cp .env.example .env        # then set JWT_SECRET to a long random value
+cp .env.example .env        # then set JWT_SECRET (and the ADMIN_* values)
 npm run db:deploy           # creates prisma/dev.db and applies migrations
 npm run dev                 # starts the API with file watching
 ```
@@ -78,6 +101,28 @@ cp .env.example .env
 npm run dev
 ```
 
+### 3. Create an admin account
+
+Set `ADMIN_NAME`, `ADMIN_EMAIL` and `ADMIN_PASSWORD` in `backend/.env`, then run:
+
+```bash
+cd backend
+npm run db:create-admin
+```
+
+If an account with that email already exists, it is promoted to `ADMIN` and its password is left unchanged. Otherwise a new admin account is created.
+
+### 4. Optional: load demo events
+
+A new database has no events. To explore the interface with sample content, load the demo data:
+
+```bash
+cd backend
+npm run db:seed:demo
+```
+
+This adds 19 **fictional** events (every code starts with `DEMO-`), with dates relative to the day you run it. One of them is in the past, so the "event has ended" states can be seen. It never runs automatically, and re-running it refreshes the details and dates without touching seat counts or bookings. Demo photos are loaded from [Unsplash](https://unsplash.com/license).
+
 ## Scripts
 
 | Location | Command | Purpose |
@@ -85,10 +130,13 @@ npm run dev
 | `backend/` | `npm run dev` | Start the API and restart on file changes (`node --watch`) |
 | `backend/` | `npm start` | Start the API |
 | `backend/` | `npm test` | Run the Vitest + Supertest suite against a separate test database |
+| `backend/` | `npm run test:watch` | Run the tests in watch mode |
 | `backend/` | `npm run db:deploy` | Apply committed migrations |
 | `backend/` | `npm run db:migrate` | Create and apply a new migration after a schema change |
 | `backend/` | `npm run db:status` | Show migration status |
 | `backend/` | `npm run db:studio` | Open Prisma Studio |
+| `backend/` | `npm run db:create-admin` | Create an admin account, or promote an existing one, from the `ADMIN_*` variables |
+| `backend/` | `npm run db:seed:demo` | Optional: add or refresh the fictional `DEMO-` events |
 | `frontend/` | `npm run dev` | Start the Vite dev server |
 | `frontend/` | `npm run build` | Create a production build in `frontend/dist` |
 | `frontend/` | `npm run preview` | Serve the production build locally |
@@ -106,21 +154,53 @@ Real `.env` files are git-ignored. Only the `.env.example` templates are committ
 | `backend/.env` | `JWT_SECRET` | **Required.** Secret for signing JWTs, at least 32 characters |
 | `backend/.env` | `JWT_EXPIRES_IN` | Token lifetime, e.g. `1d` |
 | `backend/.env` | `CLIENT_URL` | Frontend origin allowed by CORS (default `http://localhost:5173`) |
+| `backend/.env` | `ADMIN_NAME` | Used only by `npm run db:create-admin` (default `Gather Admin`) |
+| `backend/.env` | `ADMIN_EMAIL` | Used only by `npm run db:create-admin` |
+| `backend/.env` | `ADMIN_PASSWORD` | Used only by `npm run db:create-admin`, at least 8 characters |
 | `frontend/.env` | `VITE_API_URL` | Base URL of the API (default `http://localhost:4000/api`) |
 
 ## Documentation
 
-- [API documentation](docs/API_DOCUMENTATION.md)
-- [Database design](docs/DATABASE_DESIGN.md)
-- [Test report](docs/TEST_REPORT.md)
+- [API documentation](docs/API_DOCUMENTATION.md): every endpoint, with real request and response examples
+- [Database design](docs/DATABASE_DESIGN.md): schema, relationships, integrity rules and migrations
+- [Test report](docs/TEST_REPORT.md): red-green records and manual verification
 - [AI prompts and conversation exports](prompts/README.md)
 
 ## Development approach
 
-- **Test-driven development.** Each backend feature starts with a failing Vitest + Supertest test (red), followed by the minimum implementation (green) and a refactor. Results are recorded in [docs/TEST_REPORT.md](docs/TEST_REPORT.md).
+- **Test-driven development.** Each backend feature started with failing Vitest + Supertest tests (red), then the implementation (green), then refactoring. The red and green runs are recorded in [docs/TEST_REPORT.md](docs/TEST_REPORT.md), including the two tests that passed before their feature existed and how that was handled.
 - **Layered backend.** Routes → controllers (thin HTTP layer) → services (business logic) → Prisma. Requests are validated with Zod, and errors flow to one centralized handler.
-- **Data integrity.** Money is stored as integer paise. Booking and cancellation will run inside database transactions.
+- **Data integrity.**
+  - Money is stored as integer paise.
+  - Booking and cancellation each run in one database transaction, using conditional updates so parallel requests can never oversell seats or restore them twice.
+  - Each booking keeps the price it was made at.
+  - Events with bookings cannot be deleted.
+- **Frontend.**
+  - API calls live in `src/services`, separate from the UI.
+  - Auth state lives in a React context with protected and admin-only routes.
+  - Every page has loading, error and empty states.
+
+## Design
+
+The interface takes the browsing patterns people know from event-booking apps (BookMyShow and District were the references): a header with a city selector and search, a featured carousel, tall category tiles, portrait event cards, chip filters, and a details page with a sticky booking card.
+
+Gather uses its own identity and none of those products' branding, logos or assets:
+
+- an off-white canvas (`#FAFAF9`) with near-black text
+- Inter as the typeface
+- thin grey borders
+- one red accent (`#D93636`), used sparingly for dates, status and focus
+
+There are no gradients or glass effects. Elements that would need data Gather does not have were left out, such as photo galleries, artist line-ups and multiple ticket tiers.
+
+## Known limitations
+
+- **One ticket type per event.** Each event has a single price.
+- **No payments.** Bookings are confirmed immediately and nothing is charged.
+- **Token storage.** The JWT is stored in `localStorage` so sessions survive reloads. An httpOnly cookie would be safer against XSS for a production deployment.
+- **Admin events table on small screens.** It scrolls horizontally inside its card on phones.
+- **Social links.** The footer's social links are hidden until real URLs are added in `frontend/src/utils/siteConfig.js`.
 
 ## AI usage
 
-This project was built with AI assistance. The complete, unmodified conversation exports are stored in [prompts/](prompts/README.md).
+This project was built with AI assistance (Claude Code). The complete, unmodified conversation exports are stored in [prompts/](prompts/README.md).

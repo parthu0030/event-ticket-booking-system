@@ -1,0 +1,161 @@
+import { ChevronLeft, ChevronRight } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
+import { Link } from 'react-router';
+import { imageVariant } from '../../utils/events.js';
+import { formatDayAndTime, formatPrice } from '../../utils/format.js';
+import Container from '../layout/Container.jsx';
+import Button from '../ui/Button.jsx';
+import Skeleton from '../ui/Skeleton.jsx';
+import EventImage from './EventImage.jsx';
+
+const ADVANCE_AFTER_MS = 6000;
+const SWIPE_THRESHOLD_PX = 50;
+
+const arrowClass =
+  'absolute top-1/2 z-10 hidden size-11 -translate-y-1/2 items-center justify-center rounded-full bg-white text-ink shadow-card ring-1 ring-line transition-colors hover:ring-neutral-400 lg:flex';
+
+export function FeaturedCarouselSkeleton() {
+  return (
+    <div className="border-b border-line bg-white">
+      <Container className="py-8 sm:py-12 lg:py-16">
+        <div className="grid items-center gap-7 lg:grid-cols-[minmax(0,1fr)_minmax(0,22rem)] lg:gap-16 lg:px-12">
+          <div className="order-2 lg:order-1">
+            <Skeleton className="h-4 w-40" />
+            <Skeleton className="mt-4 h-10 w-full max-w-lg" />
+            <Skeleton className="mt-3 h-6 w-64" />
+            <Skeleton className="mt-8 h-14 w-44 rounded-xl" />
+          </div>
+          <Skeleton className="order-1 aspect-[4/3] w-full rounded-2xl sm:aspect-[16/10] lg:order-2 lg:aspect-[4/5]" />
+        </div>
+      </Container>
+    </div>
+  );
+}
+
+// Homepage hero: one event at a time over a blurred copy of its photo. Advances every
+// few seconds unless the pointer or focus is inside it, or the user prefers reduced motion.
+export default function FeaturedCarousel({ events }) {
+  const [index, setIndex] = useState(0);
+  const [paused, setPaused] = useState(false);
+  const touchStartX = useRef(null);
+  const count = events.length;
+  const current = events[index % count];
+
+  // Fetch every slide's photos up front so a slide never appears before its image.
+  useEffect(() => {
+    for (const event of events) {
+      if (!event.imageUrl) continue;
+      new Image().src = imageVariant(event.imageUrl, 1000);
+      new Image().src = imageVariant(event.imageUrl, 320);
+    }
+  }, [events]);
+
+  useEffect(() => {
+    if (count < 2 || paused) return undefined;
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return undefined;
+    const timer = setTimeout(() => setIndex((value) => (value + 1) % count), ADVANCE_AFTER_MS);
+    return () => clearTimeout(timer);
+  }, [index, count, paused]);
+
+  const go = (step) => setIndex((value) => (value + step + count) % count);
+
+  return (
+    <section
+      aria-roledescription="carousel"
+      aria-label="Featured events"
+      className="relative overflow-hidden border-b border-line bg-white"
+      onMouseEnter={() => setPaused(true)}
+      onMouseLeave={() => setPaused(false)}
+      onFocus={() => setPaused(true)}
+      onBlur={(event) => {
+        if (!event.currentTarget.contains(event.relatedTarget)) setPaused(false);
+      }}
+      onTouchStart={(event) => {
+        touchStartX.current = event.touches[0].clientX;
+      }}
+      onTouchEnd={(event) => {
+        if (touchStartX.current === null || count < 2) return;
+        const distance = event.changedTouches[0].clientX - touchStartX.current;
+        touchStartX.current = null;
+        if (Math.abs(distance) >= SWIPE_THRESHOLD_PX) go(distance < 0 ? 1 : -1);
+      }}
+    >
+      {current.imageUrl && (
+        <div aria-hidden="true" className="absolute inset-0">
+          <img src={imageVariant(current.imageUrl, 320)} alt="" className="size-full scale-125 object-cover blur-3xl" />
+          <div className="absolute inset-0 bg-white/75" />
+        </div>
+      )}
+
+      <Container className="relative py-8 sm:py-12 lg:py-16">
+        <div
+          key={current.id}
+          role="group"
+          aria-roledescription="slide"
+          aria-label={`${(index % count) + 1} of ${count}`}
+          className="grid items-center gap-7 lg:grid-cols-[minmax(0,1fr)_minmax(0,22rem)] lg:gap-16 lg:px-12"
+        >
+          <div className="order-2 lg:order-1">
+            <p className="text-xs font-semibold tracking-wider text-accent uppercase">
+              {current.isFeatured ? 'Featured' : 'Coming up'} · {current.category}
+            </p>
+            <p className="mt-3 text-sm font-semibold sm:text-base">{formatDayAndTime(current.date)}</p>
+            <h2 className="mt-2 text-3xl leading-[1.08] font-bold tracking-tight text-balance sm:text-4xl lg:text-[52px]">
+              {current.name}
+            </h2>
+            <p className="mt-3 text-base font-medium sm:text-xl">
+              {current.venue}, {current.city}
+            </p>
+            <p className="mt-5 text-base font-semibold sm:text-lg">
+              {formatPrice(current.priceInPaise)}
+              {current.priceInPaise > 0 && <span className="text-sm font-normal text-muted"> per ticket</span>}
+            </p>
+            <Button to={`/events/${current.id}`} size="xl" rounded="xl" className="mt-6 sm:h-14 sm:px-10">
+              Book tickets
+            </Button>
+          </div>
+
+          <Link to={`/events/${current.id}`} tabIndex={-1} aria-hidden="true" className="order-1 block lg:order-2">
+            <EventImage
+              src={current.imageUrl}
+              alt=""
+              category={current.category}
+              width={1000}
+              priority
+              className="aspect-[4/3] w-full rounded-2xl shadow-raised sm:aspect-[16/10] lg:aspect-[4/5]"
+            />
+          </Link>
+        </div>
+
+        {count > 1 && (
+          <>
+            <button type="button" onClick={() => go(-1)} className={`${arrowClass} left-2`} aria-label="Previous featured event">
+              <ChevronLeft aria-hidden="true" className="size-5" />
+            </button>
+            <button type="button" onClick={() => go(1)} className={`${arrowClass} right-2`} aria-label="Next featured event">
+              <ChevronRight aria-hidden="true" className="size-5" />
+            </button>
+            <div className="mt-8 flex justify-center gap-1.5">
+              {events.map((event, dotIndex) => (
+                <button
+                  key={event.id}
+                  type="button"
+                  onClick={() => setIndex(dotIndex)}
+                  aria-label={`Show featured event ${dotIndex + 1}: ${event.name}`}
+                  aria-current={dotIndex === index % count ? 'true' : undefined}
+                  className="flex h-6 items-center"
+                >
+                  <span
+                    className={`block h-1.5 rounded-full transition-all ${
+                      dotIndex === index % count ? 'w-7 bg-ink' : 'w-1.5 bg-neutral-400/70 hover:bg-neutral-500'
+                    }`}
+                  />
+                </button>
+              ))}
+            </div>
+          </>
+        )}
+      </Container>
+    </section>
+  );
+}

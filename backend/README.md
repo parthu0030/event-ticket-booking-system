@@ -2,7 +2,7 @@
 
 REST API for the Gather event ticket booking system, built with Express 5, Prisma 7 and SQLite.
 
-> **Status:** foundation only. The health endpoint, centralized error handling, CORS, environment validation and the database schema are implemented and tested. Authentication, events and bookings come next.
+> **Status:** implemented and tested. Authentication with `USER`/`ADMIN` roles, events (listing, search, filters, admin CRUD, add seats) and bookings (book, history, cancel) are complete. 65 Vitest + Supertest tests pass. Every endpoint is documented in [docs/API_DOCUMENTATION.md](../docs/API_DOCUMENTATION.md).
 
 ## Requirements
 
@@ -19,6 +19,27 @@ npm run dev            # http://localhost:4000
 
 Health check: `GET http://localhost:4000/api/health`
 
+### Creating an admin account
+
+Public registration always creates a `USER`, and the API offers no way to change a role. To get an administrator, set `ADMIN_NAME`, `ADMIN_EMAIL` and `ADMIN_PASSWORD` in `.env` and run:
+
+```bash
+npm run db:create-admin
+```
+
+- If no account uses `ADMIN_EMAIL`, a new `ADMIN` account is created with that password (bcrypt-hashed).
+- If the account already exists, its role becomes `ADMIN` and its password is **not** changed.
+
+Sign in through the web app with that email to reach `/admin`. The `ADMIN_*` values are read only by this script, never by the API.
+
+### Optional demo data
+
+```bash
+npm run db:seed:demo
+```
+
+Upserts 19 fictional events whose codes start with `DEMO-` (4 are featured, and `DEMO-WINTER-JAZZ` is 5 days in the past). Dates are relative to the day the script runs. Re-running it refreshes the details and dates but never changes seat counts, so existing bookings stay consistent. It never runs automatically, and tests do not use it. Photos are hot-linked from [Unsplash](https://unsplash.com/license).
+
 ## Scripts
 
 | Command | Description |
@@ -32,6 +53,8 @@ Health check: `GET http://localhost:4000/api/health`
 | `npm run db:migrate` | Create and apply a new migration in development |
 | `npm run db:status` | Show which migrations have been applied |
 | `npm run db:studio` | Browse the database in Prisma Studio |
+| `npm run db:create-admin` | Create or promote the admin account from `ADMIN_*` (see above) |
+| `npm run db:seed:demo` | Optional: upsert the fictional `DEMO-` events |
 
 ## Environment variables
 
@@ -45,6 +68,9 @@ Health check: `GET http://localhost:4000/api/health`
 | `JWT_SECRET` | **Yes** | none | Secret for signing JWTs, minimum 32 characters |
 | `JWT_EXPIRES_IN` | No | `1d` | Token lifetime (jsonwebtoken format) |
 | `CLIENT_URL` | No | `http://localhost:5173` | Frontend origin allowed by CORS |
+| `ADMIN_NAME` | Script only | `Gather Admin` | Name for a new admin (`db:create-admin`) |
+| `ADMIN_EMAIL` | Script only | none | Email of the admin to create or promote |
+| `ADMIN_PASSWORD` | Script only | none | Password for a new admin, minimum 8 characters |
 
 Variables already set in the shell (or by Vitest) take precedence over `.env`, which is loaded with Node's built-in `process.loadEnvFile`. No `dotenv` dependency is needed.
 
@@ -54,25 +80,35 @@ Variables already set in the shell (or by Vitest) take precedence over `.env`, w
 backend/
 ├── prisma/
 │   ├── schema.prisma          Data model: User, Event, Booking
-│   └── migrations/            Committed SQL migrations
+│   ├── migrations/            Committed SQL migrations
+│   ├── create-admin.js        npm run db:create-admin
+│   └── seed-demo.js           npm run db:seed:demo (optional demo data)
 ├── src/
 │   ├── config/
 │   │   ├── loadEnv.js         Loads backend/.env (if present)
 │   │   ├── env.js             Validated, frozen environment config
 │   │   ├── databaseUrl.js     Resolves the SQLite path relative to backend/
-│   │   └── database.js        Shared PrismaClient (better-sqlite3 adapter)
-│   ├── controllers/           Thin HTTP layer: read the request, call a service, send a response
-│   ├── services/              Business logic and database access
+│   │   └── database.js        Shared PrismaClient (better-sqlite3 adapter, password hash omitted by default)
+│   ├── controllers/           Thin HTTP layer: auth, event, booking, health
+│   ├── services/              Business logic and database access (booking and cancellation transactions)
 │   ├── routes/                Express routers, mounted under /api
-│   ├── middleware/            notFound and the centralized errorHandler
-│   ├── validators/            Zod request schemas (added with each feature)
-│   ├── utils/                 ApiError and the success-response helper
+│   ├── middleware/
+│   │   ├── auth.js            authenticate (Bearer JWT) and authorize(...roles)
+│   │   ├── validate.js        Zod validation into req.validated
+│   │   ├── notFound.js
+│   │   └── errorHandler.js    Centralized JSON error responses
+│   ├── validators/            Zod schemas: auth, event (fields, search query), booking
+│   ├── utils/                 ApiError, success-response helper, JWT helpers, Prisma error checks
 │   ├── app.js                 Express app (exported for Supertest)
 │   └── server.js              Starts the HTTP server, handles graceful shutdown
 ├── tests/
-│   ├── setup/                 Test database URL and Vitest global setup
+│   ├── setup/                 Test database URL, global setup, per-test reset
+│   ├── helpers/factories.js   Creates users, admins, events and tokens for tests
 │   ├── app.test.js            API conventions: 404, malformed JSON, body limit, CORS, headers
-│   └── health.test.js         Health endpoint
+│   ├── health.test.js         Health endpoint
+│   ├── auth.test.js           Register, login, current user
+│   ├── events.test.js         Listing, search, cities, admin CRUD, add seats
+│   └── bookings.test.js       Booking, history, cancellation, concurrency
 ├── prisma.config.js           Prisma CLI configuration (schema, migrations, datasource)
 ├── vitest.config.js
 └── .env.example
@@ -87,6 +123,30 @@ route → controller → service → Prisma → SQLite
 
 Express 5 forwards errors from async handlers to the error middleware automatically, so controllers need no `try/catch` or `asyncHandler` wrapper.
 
+## API overview
+
+| Method | Path | Access |
+| --- | --- | --- |
+| GET | `/api/health` | Public |
+| POST | `/api/auth/register`, `/api/auth/login` | Public |
+| GET | `/api/auth/me` | Signed in |
+| GET | `/api/events`, `/api/events/search`, `/api/events/cities`, `/api/events/:id` | Public |
+| POST | `/api/events` | Admin |
+| PUT, DELETE | `/api/events/:id` | Admin |
+| POST | `/api/events/:id/add-seats` | Admin |
+| POST | `/api/events/:id/book` | Signed in |
+| GET | `/api/bookings/me` | Signed in |
+| POST | `/api/bookings/:id/cancel` | Signed in (own bookings only) |
+
+Request bodies, rules, status codes and real example responses are in [docs/API_DOCUMENTATION.md](../docs/API_DOCUMENTATION.md).
+
+### Booking integrity
+
+- `bookTickets` and `cancelBooking` each run in one interactive Prisma transaction.
+- Seats are taken with a conditional `updateMany` (`availableSeats >= quantity`), so parallel bookings cannot oversell.
+- Cancellation flips the status only `WHERE status = 'CONFIRMED'`, so a duplicate request cannot restore seats twice.
+- Both behaviours are covered by concurrency tests in `tests/bookings.test.js`.
+
 ## Response format
 
 Success:
@@ -100,6 +160,8 @@ Error:
 ```json
 { "success": false, "message": "Route not found: GET /api/unknown" }
 ```
+
+Validation errors (400) also include `errors: [{ field, message }]`.
 
 Server errors (5xx) are logged with their cause on the server. The client only receives a generic message. See [docs/API_DOCUMENTATION.md](../docs/API_DOCUMENTATION.md).
 
@@ -117,7 +179,9 @@ See [docs/DATABASE_DESIGN.md](../docs/DATABASE_DESIGN.md) for the schema.
 
 - Vitest + Supertest exercise the Express app in-process, with no running server needed.
 - Tests use their own database (`prisma/test.db`). The Vitest global setup deletes it and applies all migrations before each run, so development data is never touched.
+- Each test starts from empty tables (`tests/setup/resetDatabase.js`), and records are created with the helpers in `tests/helpers/factories.js`.
 - Test files run sequentially because they share one SQLite file.
+- 65 tests in 5 files. The red-green history is in [docs/TEST_REPORT.md](../docs/TEST_REPORT.md).
 
 ```bash
 npm test

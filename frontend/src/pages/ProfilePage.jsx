@@ -1,21 +1,72 @@
-import { UserRound } from 'lucide-react';
-import Container from '../components/Container.jsx';
-import EmptyState from '../components/EmptyState.jsx';
-import PageHeader from '../components/PageHeader.jsx';
+import { LayoutDashboard, LogOut, Ticket } from 'lucide-react';
+import { useNavigate } from 'react-router';
+import Container from '../components/layout/Container.jsx';
+import PageHeader from '../components/layout/PageHeader.jsx';
+import Badge from '../components/ui/Badge.jsx';
+import Button from '../components/ui/Button.jsx';
+import useAuth from '../hooks/useAuth.js';
 import useDocumentTitle from '../hooks/useDocumentTitle.js';
+import { formatShortDate } from '../utils/format.js';
 
 export default function ProfilePage() {
   useDocumentTitle('Profile');
+  const { user, isAdmin, logout } = useAuth();
+  const navigate = useNavigate();
 
   return (
-    <Container className="py-12 sm:py-16">
-      <PageHeader eyebrow="Account" title="Profile" description="Your account details." />
-      <div className="mt-10">
-        <EmptyState
-          icon={UserRound}
-          title="Profile details are on their way"
-          description="Your name, email and role will appear here once authentication is connected."
-        />
+    <Container className="py-8 sm:py-10">
+      <PageHeader title="Profile" description="Your Gather account." />
+
+      <div className="mt-8 grid grid-cols-[minmax(0,1fr)] gap-6 lg:grid-cols-[minmax(0,1fr)_20rem]">
+        <section aria-labelledby="account-title" className="rounded-2xl border border-line bg-white p-6">
+          <div className="flex items-center gap-4">
+            <span className="flex size-14 shrink-0 items-center justify-center rounded-full bg-ink text-lg font-semibold text-white">
+              {user.name.trim().charAt(0).toUpperCase()}
+            </span>
+            <div className="min-w-0">
+              <h2 id="account-title" className="truncate text-lg font-semibold">
+                {user.name}
+              </h2>
+              <p className="truncate text-sm text-muted">{user.email}</p>
+            </div>
+          </div>
+          <dl className="mt-6 divide-y divide-line border-t border-line text-sm">
+            <div className="flex justify-between gap-4 py-3.5">
+              <dt className="text-muted">Account type</dt>
+              <dd>{isAdmin ? <Badge tone="dark">Administrator</Badge> : <Badge>Member</Badge>}</dd>
+            </div>
+            {user.createdAt && (
+              <div className="flex justify-between gap-4 py-3.5">
+                <dt className="text-muted">Member since</dt>
+                <dd>{formatShortDate(user.createdAt)}</dd>
+              </div>
+            )}
+          </dl>
+        </section>
+
+        <section aria-label="Shortcuts" className="space-y-3">
+          <Button to="/bookings" variant="secondary" align="start" className="w-full">
+            <Ticket aria-hidden="true" className="size-4" />
+            My bookings
+          </Button>
+          {isAdmin && (
+            <Button to="/admin" variant="secondary" align="start" className="w-full">
+              <LayoutDashboard aria-hidden="true" className="size-4" />
+              Admin dashboard
+            </Button>
+          )}
+          <Button
+            variant="secondary"
+            align="start" className="w-full"
+            onClick={() => {
+              logout();
+              navigate('/');
+            }}
+          >
+            <LogOut aria-hidden="true" className="size-4" />
+            Log out
+          </Button>
+        </section>
       </div>
     </Container>
   );

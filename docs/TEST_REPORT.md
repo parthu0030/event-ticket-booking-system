@@ -22,9 +22,33 @@ npm test
 
 ## Summary
 
-| Phase | Test files | Tests | Passed | Failed |
+Latest full run: **5 test files, 65 tests, 65 passed, 0 failed, 0 skipped** (2026-12-11, 4.26 s).
+
+| Test file | Feature | Tests | Passed | Failed |
 | --- | --- | --- | --- | --- |
-| Phase 1: API foundation | 2 | 7 | 7 | 0 |
+| `tests/app.test.js` | API conventions | 5 | 5 | 0 |
+| `tests/health.test.js` | Health endpoint | 2 | 2 | 0 |
+| `tests/auth.test.js` | Registration, login, current user | 14 | 14 | 0 |
+| `tests/events.test.js` | Event listing, search, cities, admin CRUD, add seats | 28 | 28 | 0 |
+| `tests/bookings.test.js` | Booking, booking history, cancellation | 16 | 16 | 0 |
+| **Total** | | **65** | **65** | **0** |
+
+The frontend has no automated test suite. It was verified with Oxlint, a production build and manual checks in a browser against the running API. Those results are in [Phase 4](#phase-4-frontend-verification).
+
+### Red-green history
+
+Each backend feature followed Red-Green-Refactor. The failing tests were written and run before the implementation existed.
+
+| Step | Full-suite result |
+| --- | --- |
+| Phase 1 red | 7 failed |
+| Phase 1 green | 7 passed |
+| Auth red | 14 failed (auth file) |
+| Auth green | 21 passed |
+| Events red | 27 failed, 1 passed (events file) |
+| Events green | 49 passed |
+| Bookings red | 15 failed, 1 passed (bookings file), then 16 failed after tightening one test |
+| Bookings green | 65 passed |
 
 ## Phase 1: API foundation (TDD record)
 
@@ -113,3 +137,106 @@ These checks were run manually against the running applications on 2026-12-11.
 | `npm run lint` (frontend, Oxlint) | Exit code 0, no warnings |
 | `npm audit` (backend and frontend) | 0 vulnerabilities |
 | Fresh clone (no `node_modules`, `.env` or database): `npm ci`, `db:deploy`, `npm test`, frontend `npm ci` and `build` | All succeeded. The Prisma client generated without a `.env`, and 7/7 tests passed |
+
+## Phase 3: authentication, events and bookings (TDD record)
+
+### Authentication
+
+**Red.** `tests/auth.test.js` (14 tests) was written while no `/api/auth` routes existed. All 14 failed on their assertions. Most failures were `AssertionError: expected 404 to be 201` (or 200, 400, 401, 409), and the bcrypt-hash test failed with `TypeError: Cannot read properties of null (reading 'passwordHash')` because no user had been stored.
+
+```
+× creates a USER account and returns a token without exposing the password
+× stores a bcrypt hash instead of the plain password
+× normalises the email address to lower case
+× never lets a public registration choose the ADMIN role
+× rejects a second account with the same email
+× returns field-level validation errors for invalid input
+× returns the user and a token for valid credentials
+× rejects a wrong password with 401
+× gives an unknown email the same response as a wrong password
+× requires an email and password
+× returns the signed-in user
+× requires a token
+× rejects an invalid token
+× rejects the token of a user who no longer exists
+```
+
+**Green.** After the Zod validators, `validate` middleware, auth service (bcrypt, JWT), `authenticate`/`authorize` middleware and routes were added, the suite ran `Test Files 3 passed (3)`, `Tests 21 passed (21)`.
+
+### Events
+
+**Red.** `tests/events.test.js` (28 tests) was run before any event route existed: `Tests 27 failed | 1 passed (28)`. Typical failures were `expected 404 to be 201`, `expected 404 to be 401` and `expected undefined to deeply equal []`.
+
+The one test that passed was **"does not change seat counts (use add-seats instead)"**. It sends a `PUT` and then checks that the stored seat counts did not change. With no route, the `PUT` returned 404 and nothing changed, so the assertion held trivially. It is a guard test that protects behaviour rather than driving it. After the implementation it passes for the right reason: the update schema has no seat fields, so they are stripped.
+
+**Green.** After the event validators, service and routes were added: `Tests 49 passed (49)`.
+
+### Bookings
+
+**Red.** `tests/bookings.test.js` (16 tests) was run before the booking routes existed: `Tests 15 failed | 1 passed (16)`. The test that passed was **"responds 404 for an unknown event"**: with no route, Express's own 404 satisfied `status === 404`. The test was tightened to also assert the message `Event not found`, and the re-run gave `Tests 16 failed (16)`.
+
+**Green.** After the booking service (interactive transactions with conditional updates), controller and routes were added: `Test Files 5 passed (5)`, `Tests 65 passed (65)`.
+
+### What the feature tests verify
+
+| Area | Behaviour covered |
+| --- | --- |
+| Registration | Creates a `USER`, returns a token, never returns the password, stores a bcrypt hash, lower-cases the email, ignores a `role: "ADMIN"` field, rejects a duplicate email (409), returns field-level validation errors (400) |
+| Login | Valid credentials return a token. A wrong password and an unknown email get the same 401 response. Missing fields give 400 |
+| Current user | Returns the user for a valid token. 401 for a missing token, an invalid token and the token of a deleted user |
+| Listing | Upcoming events soonest first, past events hidden unless `includePast=true` |
+| Search | Text search (case-insensitive), category, city, date range, price range in paise, combined filters, past events never returned, 400 for an unknown category or an inverted date range |
+| Cities | Distinct cities with upcoming events, alphabetical |
+| Event by id | Returns the event, 404 for an unknown id |
+| Admin create | Creates with every seat available, 401 without a token, 403 for a `USER`, 409 for a duplicate code, 400 for invalid details |
+| Admin update | Updates details, never changes seat counts, 409 for another event's code, 403 for a `USER`, 404 for an unknown event |
+| Admin delete | Deletes an event without bookings. Refuses (409) when bookings exist, and the booking survives. 403 for a `USER` |
+| Add seats | Increments total and available seats together, 400 for a non-positive or fractional number, 403 for a `USER`, 404 for an unknown event |
+| Booking | Reserves seats and stores unit and total prices. 401 without a token. 409 when too few seats remain or the event is sold out. 400 for a past event. Accepts only 1–10 whole tickets. 404 (with `Event not found`) for an unknown event |
+| Concurrency (booking) | 8 users book 1 ticket each for an event with 5 seats, all at once. Exactly 5 succeed (201) and 3 get 409. 0 seats remain and exactly 5 bookings exist |
+| Booking history | Only the signed-in user's bookings, newest first, with event details. 401 without a token |
+| Cancellation | Cancels and restores seats. A second cancellation gets 409 and does not restore seats again. Another user's booking gets 403. A past event's booking gets 400. 404 for an unknown booking, 401 without a token |
+| Concurrency (cancellation) | Two simultaneous cancellations of one 5-ticket booking: one 200 and one 409, and the event ends with exactly its 20 seats |
+
+## Phase 4: frontend verification
+
+The frontend was checked on 2026-12-11 against the running API, with the opt-in demo data loaded (`npm run db:seed:demo`, 19 events whose codes start with `DEMO-`). These are manual checks in the browser, not automated tests.
+
+### Build and static checks
+
+| Check | Result |
+| --- | --- |
+| `npm run lint` (Oxlint) | Exit code 0, no warnings or errors |
+| `npm run build` | Exit code 0. JS 437.92 kB (136.79 kB gzip), CSS 39.99 kB (8.16 kB gzip) |
+| `npm audit` (backend and frontend) | 0 vulnerabilities |
+| Backend `npm test` after all frontend work | 65/65 passed |
+
+### Flows checked in the browser
+
+| Flow | Result |
+| --- | --- |
+| Homepage | Featured carousel auto-advances. Category tiles show live counts. The popular rail and the "All events" chips load from the API (the Comedy chip showed 3 events, matching the API) |
+| Explore: search | Typing "mumbai" updated the URL to `?q=mumbai` and showed 6 events, with no lost keystrokes |
+| Explore: filters | ₹500–₹1,500 in the filter dialog showed "Show 4 events" and a filter count of 1, matching the API's result for the same filter |
+| Event details: signed out | "Log in to book" redirects to `/login` |
+| Login validation | An empty submit shows required-field errors. A wrong password shows "Invalid email or password" from the API |
+| Registration | Mismatched passwords show "Passwords do not match". A valid registration shows a welcome toast and returns to the event |
+| Booking | Booking 2 tickets showed a total of ₹1,798, a confirmation dialog with the real booking ID, and availability dropping from 300 to 298 |
+| My bookings | The booking card and the details dialog showed the stored values |
+| Cancellation | The status changed to Cancelled, a toast confirmed it, and the API showed 300/300 seats again |
+| Admin access as a `USER` | `/admin` shows a "no access" page, and the API answers `POST /events` with 403 |
+| Admin dashboard | After promotion with `npm run db:create-admin`, the dashboard loaded live statistics |
+| Admin create event | An empty submit shows every field error and focuses the first. A valid submit suggested a code from the name, previewed the image, and stored ₹450.50 as 45050 paise, 19:30 IST as 14:00 UTC and 40 seats |
+| Admin add seats | Adding 10 seats changed 40/40 to 50/50, with a toast |
+| Admin edit event | Saving with no changes shows a notice and sends no request. A name edit sent a `PUT` body containing only `name` (checked by inspecting the request). A price edit saved ₹525 |
+| Admin duplicate code | Shows "An event with this code already exists" |
+| Admin delete | An event with a booking shows "This event has bookings and cannot be deleted" (409). An event without bookings was deleted, and an API search for it then returned 0 results |
+| Responsive layout | 14 routes at 375 px and 768 px wide (28 checks): no horizontal overflow and no broken images. Mobile screens (homepage, event details with the mobile booking bar, filter sheet) were also checked visually |
+| Browser console | No errors on a fresh load |
+
+Two layout bugs were found by these checks and fixed: the admin events table widened the whole page to 961 px on a 375 px screen, and the profile page overflowed by 11 px with a long email address.
+
+### Clean-up after the checks
+
+The throwaway accounts, bookings and events created during these checks were deleted afterwards. Development data was left as 1 admin account, the 19 demo events and 0 bookings.
+

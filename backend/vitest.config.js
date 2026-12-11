@@ -5,6 +5,7 @@ export default defineConfig({
   test: {
     environment: 'node',
     globalSetup: ['./tests/setup/globalSetup.js'],
+    setupFiles: ['./tests/setup/resetDatabase.js'],
     env: {
       NODE_ENV: 'test',
       DATABASE_URL: TEST_DATABASE_URL,

@@ -2,8 +2,19 @@
 
 Base URL (development): `http://localhost:4000/api`
 
-> **Implemented so far:** the health endpoint and the shared API conventions below.
-> Authentication, event and booking endpoints will be documented here as they are implemented.
+Every example response below was captured from the real API on 2026-12-11. The capture ran the Express app in-process against the test database (`backend/prisma/test.db`), which is recreated on every `npm test`. It was not run against development data. The example records ("Asha Rao", "Docs Example Evening") were created for the capture and deleted afterwards. JWTs are shown as `"<jwt>"`.
+
+## Contents
+
+- [Conventions](#conventions)
+- [Authentication and roles](#authentication-and-roles)
+- [Endpoint summary](#endpoint-summary)
+- [Health](#health)
+- [Auth](#auth)
+- [Events (public)](#events-public)
+- [Events (admin)](#events-admin)
+- [Bookings](#bookings)
+- [Data shapes](#data-shapes)
 
 ## Conventions
 
@@ -11,6 +22,11 @@ Base URL (development): `http://localhost:4000/api`
 - Request bodies are limited to **100 kb**.
 - CORS allows only the origin configured in `CLIENT_URL` (default `http://localhost:5173`).
 - The `X-Powered-By` header is disabled.
+- **Money is always an integer number of paise** (1 INR = 100 paise). `79900` means ₹799.00.
+- Dates are ISO 8601 strings in UTC, for example `2027-01-10T14:30:00.000Z`.
+- IDs are `cuid` strings.
+- String inputs are trimmed. Emails are lower-cased. Event codes are upper-cased.
+- Unknown body fields are ignored (stripped by Zod). In particular, `role` cannot be set through registration.
 
 ### Success response
 
@@ -31,6 +47,20 @@ Base URL (development): `http://localhost:4000/api`
 }
 ```
 
+Validation errors (400) add an `errors` array, with one entry per problem. `field` is omitted for errors that do not belong to one field.
+
+```json
+{
+  "success": false,
+  "message": "Validation failed",
+  "errors": [
+    { "field": "name", "message": "Name must be at least 2 characters" },
+    { "field": "email", "message": "Enter a valid email address" },
+    { "field": "password", "message": "Password must be at least 8 characters" }
+  ]
+}
+```
+
 For 5xx errors the message is generic. The underlying cause is logged on the server and never sent to the client.
 
 ### Common error responses
@@ -38,20 +68,53 @@ For 5xx errors the message is generic. The underlying cause is logged on the ser
 | Status | When | Example `message` |
 | --- | --- | --- |
 | 400 | The request body is not valid JSON | `Malformed JSON request body` |
+| 400 | The body or query string fails validation | `Validation failed` (with `errors`) |
+| 401 | No token, or the token is invalid, expired or belongs to a deleted user | `Authentication required`, `Invalid or expired token` |
+| 403 | The user's role is not allowed to perform the action | `You do not have permission to perform this action` |
 | 404 | No route matches the method and path | `Route not found: GET /api/unknown` |
 | 413 | The request body is larger than 100 kb | `request entity too large` |
 | 500 | Unexpected server error | `Internal server error` |
-| 503 | The database cannot be reached | `Database is unavailable` |
+| 503 | The database cannot be reached (health check) | `Database is unavailable` |
 
-## Endpoints
+## Authentication and roles
 
-### Health
+Protected endpoints need a JWT in the `Authorization` header:
 
-#### `GET /api/health`
+```
+Authorization: Bearer <jwt>
+```
+
+- Tokens are returned by `POST /auth/register` and `POST /auth/login`. They are signed with `JWT_SECRET` and expire after `JWT_EXPIRES_IN` (default `1d`).
+- On every request the user is loaded from the database, so a deleted account stops working at once and a role change applies at once.
+- There are two roles: `USER` and `ADMIN`. Public registration always creates a `USER`. An administrator is created with `npm run db:create-admin` (see [backend/README.md](../backend/README.md#creating-an-admin-account)).
+
+## Endpoint summary
+
+| Method | Path | Access | Purpose |
+| --- | --- | --- | --- |
+| GET | `/health` | Public | API and database status |
+| POST | `/auth/register` | Public | Create a `USER` account and get a token |
+| POST | `/auth/login` | Public | Get a token |
+| GET | `/auth/me` | Signed in | Current user |
+| GET | `/events` | Public | Upcoming events (optionally include past ones) |
+| GET | `/events/search` | Public | Search and filter upcoming events |
+| GET | `/events/cities` | Public | Cities that have upcoming events |
+| GET | `/events/:id` | Public | One event (past events included) |
+| POST | `/events` | Admin | Create an event |
+| PUT | `/events/:id` | Admin | Update event details |
+| DELETE | `/events/:id` | Admin | Delete an event without bookings |
+| POST | `/events/:id/add-seats` | Admin | Increase an event's capacity |
+| POST | `/events/:id/book` | Signed in | Book tickets |
+| GET | `/bookings/me` | Signed in | The current user's bookings |
+| POST | `/bookings/:id/cancel` | Signed in (owner) | Cancel a booking and restore its seats |
+
+## Health
+
+### `GET /api/health`
 
 Reports whether the API is running and can query the database. No authentication.
 
-**200 OK** (captured from the running API):
+**200 OK**
 
 ```json
 {
@@ -60,22 +123,492 @@ Reports whether the API is running and can query the database. No authentication
   "data": {
     "status": "ok",
     "database": "connected",
-    "timestamp": "2026-12-11T06:26:11.414Z"
+    "timestamp": "2026-12-11T07:21:19.633Z"
   }
 }
 ```
 
-**503 Service Unavailable** (database query failed, as covered by `tests/health.test.js`):
+**503 Service Unavailable** (database query failed, covered by `tests/health.test.js`):
+
+```json
+{ "success": false, "message": "Database is unavailable" }
+```
+
+## Auth
+
+### `POST /api/auth/register`
+
+Creates a `USER` account and signs it in.
+
+| Field | Type | Rules |
+| --- | --- | --- |
+| `name` | string | Required, 2–80 characters after trimming |
+| `email` | string | Required, valid email, stored lower-case, must be unique |
+| `password` | string | Required, 8–72 characters (bcrypt uses at most 72 bytes) |
+
+Any other field, including `role`, is ignored.
+
+Request:
+
+```json
+{ "name": "Asha Rao", "email": "Asha@Example.com", "password": "correct-horse-9" }
+```
+
+**201 Created**
+
+```json
+{
+  "success": true,
+  "message": "Account created",
+  "data": {
+    "user": {
+      "id": "cmxinqd7v00005brtk2gfuz68",
+      "name": "Asha Rao",
+      "email": "asha@example.com",
+      "role": "USER",
+      "createdAt": "2026-12-11T07:21:19.723Z",
+      "updatedAt": "2026-12-11T07:21:19.723Z"
+    },
+    "token": "<jwt>"
+  }
+}
+```
+
+The password hash is never returned by any endpoint.
+
+| Status | `message` |
+| --- | --- |
+| 400 | `Validation failed` (field errors, see [Error response](#error-response)) |
+| 409 | `An account with this email already exists` |
+
+### `POST /api/auth/login`
+
+| Field | Type | Rules |
+| --- | --- | --- |
+| `email` | string | Required, valid email |
+| `password` | string | Required |
+
+**200 OK**: same `data` shape as registration (`user` and `token`), with message `Logged in`.
+
+| Status | `message` |
+| --- | --- |
+| 400 | `Validation failed` |
+| 401 | `Invalid email or password` (the same for an unknown email and a wrong password, and the bcrypt comparison runs in both cases so timing does not reveal which) |
+
+### `GET /api/auth/me`
+
+Returns the signed-in user. Requires a token.
+
+**200 OK**
+
+```json
+{
+  "success": true,
+  "message": "Current user",
+  "data": {
+    "id": "cmxinqd7v00005brtk2gfuz68",
+    "name": "Asha Rao",
+    "email": "asha@example.com",
+    "role": "USER",
+    "createdAt": "2026-12-11T07:21:19.723Z",
+    "updatedAt": "2026-12-11T07:21:19.723Z"
+  }
+}
+```
+
+| Status | `message` |
+| --- | --- |
+| 401 | `Authentication required` (no `Bearer` token) |
+| 401 | `Invalid or expired token` (bad signature, expired, or the user no longer exists) |
+
+## Events (public)
+
+### `GET /api/events`
+
+Lists events, soonest first. By default only upcoming events (date now or later) are returned.
+
+| Query | Values | Default |
+| --- | --- | --- |
+| `includePast` | `true` or `false` | `false` |
+
+**200 OK**: `data` is an array of [Event](#event) objects, message `Events retrieved`.
+
+### `GET /api/events/search`
+
+Searches **upcoming** events, soonest first. Every parameter is optional, empty values are ignored and all given filters are combined (AND).
+
+| Query | Type | Matches |
+| --- | --- | --- |
+| `q` | string, up to 100 characters | Text contained in the name, venue, category or city (case-insensitive for ASCII letters) |
+| `category` | one of the [categories](#categories) | Exact category |
+| `city` | string, up to 60 characters | Exact city |
+| `from` | date or date-time | Events on or after this moment |
+| `to` | date or date-time | Events on or before this moment. Must not be before `from` |
+| `minPriceInPaise` | integer ≥ 0 | Price at least this amount |
+| `maxPriceInPaise` | integer ≥ 0 | Price at most this amount. Must not be below `minPriceInPaise` |
+
+Example:
+
+```
+GET /api/events/search?q=example&category=Music&city=Pune&maxPriceInPaise=100000
+```
+
+**200 OK**
+
+```json
+{
+  "success": true,
+  "message": "Events retrieved",
+  "data": [
+    {
+      "id": "cmxinqdg000035brtjlbzpy54",
+      "code": "DOCS-EXAMPLE-01",
+      "name": "Docs Example Evening",
+      "description": "An example event created only to capture API responses for the documentation.",
+      "category": "Music",
+      "organizer": "Example Organizer",
+      "venue": "Example Hall",
+      "address": "1 Example Road, Example Nagar",
+      "city": "Pune",
+      "date": "2027-01-10T14:30:00.000Z",
+      "priceInPaise": 79900,
+      "totalSeats": 120,
+      "availableSeats": 120,
+      "imageUrl": null,
+      "isFeatured": false,
+      "createdAt": "2026-12-11T07:21:20.016Z",
+      "updatedAt": "2026-12-11T07:21:20.016Z"
+    }
+  ]
+}
+```
+
+**400 Bad Request** for an unknown category, an invalid date or number, an inverted date range (`from must be before to`) or an inverted price range (`minPriceInPaise must not exceed maxPriceInPaise`). The range checks run only once every individual parameter is valid. For example, `?category=Opera&from=2027-02-01&to=2027-01-01` reports only the category:
 
 ```json
 {
   "success": false,
-  "message": "Database is unavailable"
+  "message": "Validation failed",
+  "errors": [{ "field": "category", "message": "Unknown category" }]
 }
 ```
 
-Example:
+### `GET /api/events/cities`
+
+Lists each city that has at least one upcoming event, once, alphabetically. The frontend uses it for the location selector.
+
+**200 OK**
+
+```json
+{ "success": true, "message": "Cities retrieved", "data": ["Mumbai", "Pune"] }
+```
+
+### `GET /api/events/:id`
+
+Returns one [Event](#event), including past events, so links to an event keep working after it has taken place.
+
+| Status | `message` |
+| --- | --- |
+| 200 | `Event retrieved` |
+| 404 | `Event not found` |
+
+## Events (admin)
+
+All four endpoints need a token for a user with the `ADMIN` role.
+
+| Status | `message` |
+| --- | --- |
+| 401 | `Authentication required` or `Invalid or expired token` |
+| 403 | `You do not have permission to perform this action` (signed in as a `USER`) |
+
+### Event fields
+
+| Field | Type | Rules |
+| --- | --- | --- |
+| `code` | string | Required. 3–30 characters: letters, numbers and hyphens, starting with a letter or number. Upper-cased. Unique |
+| `name` | string | Required, 3–120 characters |
+| `description` | string | Required, 10–5000 characters |
+| `category` | string | Required, one of the [categories](#categories) |
+| `organizer` | string | Required, 2–120 characters |
+| `venue` | string | Required, 2–120 characters |
+| `address` | string | Required, 5–250 characters |
+| `city` | string | Required, 2–60 characters |
+| `date` | date-time | Required, must be in the future |
+| `priceInPaise` | integer | Required, 0 (free) to 10,000,000 (₹1,00,000) |
+| `totalSeats` | integer | Required on create only, 1–100,000 |
+| `imageUrl` | string or null | Optional `http(s)` URL, at most 2048 characters. `""` is stored as `null` |
+| `isFeatured` | boolean | Optional, default `false`. Featured events lead the homepage carousel |
+
+### `POST /api/events`
+
+Creates an event. `availableSeats` starts equal to `totalSeats`.
+
+Request:
+
+```json
+{
+  "code": "DOCS-EXAMPLE-01",
+  "name": "Docs Example Evening",
+  "description": "An example event created only to capture API responses for the documentation.",
+  "category": "Music",
+  "organizer": "Example Organizer",
+  "venue": "Example Hall",
+  "address": "1 Example Road, Example Nagar",
+  "city": "Pune",
+  "date": "2027-01-10T14:30:00.000Z",
+  "priceInPaise": 79900,
+  "totalSeats": 120,
+  "imageUrl": null,
+  "isFeatured": false
+}
+```
+
+**201 Created**: `data` is the new [Event](#event) (`"availableSeats": 120`), message `Event created`.
+
+| Status | `message` |
+| --- | --- |
+| 400 | `Validation failed`. For example: `Event code must be 3-30 characters using letters, numbers and hyphens`, `Event date must be in the future`, `Price cannot be negative`, `An event needs at least 1 seat` |
+| 409 | `An event with this code already exists` |
+
+### `PUT /api/events/:id`
+
+Updates any subset of the [event fields](#event-fields) except `totalSeats`. Send only the fields that change.
+
+Seat counts cannot be changed here. They change only through bookings, cancellations and add-seats, so `availableSeats` always stays consistent with confirmed bookings. `totalSeats` and `availableSeats` in the body are ignored.
+
+Request:
+
+```json
+{ "name": "Docs Example Evening (Late Show)", "priceInPaise": 89900 }
+```
+
+**200 OK**: the updated [Event](#event), message `Event updated`. A price change does not affect existing bookings, which keep the price they were booked at.
+
+| Status | `message` |
+| --- | --- |
+| 400 | `Validation failed`. An empty body gives `Provide at least one field to update` |
+| 404 | `Event not found` |
+| 409 | `An event with this code already exists` |
+
+### `DELETE /api/events/:id`
+
+Deletes an event that has **no bookings** (confirmed or cancelled). Events with bookings are kept so booking history is never lost. This is enforced by the database's `ON DELETE RESTRICT` foreign key.
+
+**200 OK**
+
+```json
+{ "success": true, "message": "Event deleted", "data": null }
+```
+
+| Status | `message` |
+| --- | --- |
+| 404 | `Event not found` |
+| 409 | `This event has bookings and cannot be deleted` |
+
+### `POST /api/events/:id/add-seats`
+
+Adds seats to both `totalSeats` and `availableSeats`.
+
+| Field | Type | Rules |
+| --- | --- | --- |
+| `seats` | integer | Required, 1–100,000 |
+
+Request:
+
+```json
+{ "seats": 30 }
+```
+
+**200 OK**: the updated [Event](#event), message `Seats added`. In the capture, 120/120 seats became 150/150.
+
+| Status | `message` |
+| --- | --- |
+| 400 | `Validation failed`, for example `Add at least 1 seat` |
+| 404 | `Event not found` |
+
+## Bookings
+
+All booking endpoints need a token. Booking and cancellation each run inside one database transaction.
+
+### `POST /api/events/:id/book`
+
+Books tickets for the signed-in user.
+
+| Field | Type | Rules |
+| --- | --- | --- |
+| `quantity` | integer | Required, 1–10 |
+
+How it works:
+
+1. The event must exist and must not have started.
+2. Seats are taken with one conditional update: `availableSeats` is decremented only where `availableSeats >= quantity`. Concurrent requests therefore can never oversell (covered by a test that fires parallel bookings for the last seats).
+3. The booking stores the current price as `unitPriceInPaise`, and `totalPriceInPaise = unitPriceInPaise × quantity`.
+
+There is no payment step: a booking is confirmed immediately.
+
+Request:
+
+```json
+{ "quantity": 2 }
+```
+
+**201 Created**
+
+```json
+{
+  "success": true,
+  "message": "Booking confirmed",
+  "data": {
+    "id": "cmxinqdh100065brtjf4ihro0",
+    "userId": "cmxinqd7v00005brtk2gfuz68",
+    "eventId": "cmxinqdg000035brtjlbzpy54",
+    "quantity": 2,
+    "unitPriceInPaise": 89900,
+    "totalPriceInPaise": 179800,
+    "status": "CONFIRMED",
+    "cancelledAt": null,
+    "createdAt": "2026-12-11T07:21:20.053Z",
+    "updatedAt": "2026-12-11T07:21:20.053Z",
+    "event": {
+      "id": "cmxinqdg000035brtjlbzpy54",
+      "code": "DOCS-EXAMPLE-01",
+      "name": "Docs Example Evening (Late Show)",
+      "category": "Music",
+      "date": "2027-01-10T14:30:00.000Z",
+      "venue": "Example Hall",
+      "address": "1 Example Road, Example Nagar",
+      "city": "Pune",
+      "imageUrl": null
+    }
+  }
+}
+```
+
+| Status | `message` |
+| --- | --- |
+| 400 | `Validation failed`, for example `Book at least 1 ticket`, `Quantity must be a whole number`, `You can book up to 10 tickets at a time` |
+| 400 | `Bookings are closed for past events` |
+| 401 | `Authentication required` |
+| 404 | `Event not found` |
+| 409 | `This event is sold out`, `Only 1 seat is available` or `Only N seats are available` |
+
+### `GET /api/bookings/me`
+
+Lists the signed-in user's bookings (confirmed and cancelled), newest first. Each booking includes a summary of its event, in the same shape as the booking response above. Other users' bookings are never included.
+
+**200 OK**: `data` is an array of [Booking](#booking) objects, message `Bookings retrieved`.
+
+### `POST /api/bookings/:id/cancel`
+
+Cancels one of the signed-in user's bookings and returns its seats to the event. No request body.
+
+Rules, checked inside one transaction:
+
+1. The booking must exist (404) and belong to the signed-in user (403).
+2. It must still be `CONFIRMED` (409).
+3. Its event must not have started (400).
+4. The status change is a conditional update (`WHERE status = 'CONFIRMED'`), so two simultaneous cancellations of the same booking restore the seats only once (covered by a test).
+
+**200 OK**: the booking with `"status": "CANCELLED"` and `cancelledAt` set, message `Booking cancelled`. In the capture, `GET /api/events/:id` afterwards showed all 150 of 150 seats available again.
+
+```json
+{
+  "success": true,
+  "message": "Booking cancelled",
+  "data": {
+    "id": "cmxinqdh100065brtjf4ihro0",
+    "userId": "cmxinqd7v00005brtk2gfuz68",
+    "eventId": "cmxinqdg000035brtjlbzpy54",
+    "quantity": 2,
+    "unitPriceInPaise": 89900,
+    "totalPriceInPaise": 179800,
+    "status": "CANCELLED",
+    "cancelledAt": "2026-12-11T07:21:20.061Z",
+    "createdAt": "2026-12-11T07:21:20.053Z",
+    "updatedAt": "2026-12-11T07:21:20.061Z",
+    "event": {
+      "id": "cmxinqdg000035brtjlbzpy54",
+      "code": "DOCS-EXAMPLE-01",
+      "name": "Docs Example Evening (Late Show)",
+      "category": "Music",
+      "date": "2027-01-10T14:30:00.000Z",
+      "venue": "Example Hall",
+      "address": "1 Example Road, Example Nagar",
+      "city": "Pune",
+      "imageUrl": null
+    }
+  }
+}
+```
+
+| Status | `message` |
+| --- | --- |
+| 400 | `Bookings for past events cannot be cancelled` |
+| 401 | `Authentication required` |
+| 403 | `You can only cancel your own bookings` |
+| 404 | `Booking not found` |
+| 409 | `This booking is already cancelled` |
+
+## Data shapes
+
+### User
+
+| Field | Type | Notes |
+| --- | --- | --- |
+| `id` | string | cuid |
+| `name` | string | |
+| `email` | string | Lower-case |
+| `role` | `"USER"` or `"ADMIN"` | |
+| `createdAt`, `updatedAt` | date-time | |
+
+### Event
+
+| Field | Type | Notes |
+| --- | --- | --- |
+| `id` | string | cuid |
+| `code` | string | Unique, upper-case |
+| `name`, `description`, `category`, `organizer`, `venue`, `address`, `city` | string | |
+| `date` | date-time | Start date and time |
+| `priceInPaise` | integer | Price of one ticket. `0` means free |
+| `totalSeats` | integer | Capacity |
+| `availableSeats` | integer | Seats not held by confirmed bookings |
+| `imageUrl` | string or null | |
+| `isFeatured` | boolean | |
+| `createdAt`, `updatedAt` | date-time | |
+
+### Booking
+
+| Field | Type | Notes |
+| --- | --- | --- |
+| `id`, `userId`, `eventId` | string | cuid |
+| `quantity` | integer | 1–10 |
+| `unitPriceInPaise` | integer | Ticket price when booked |
+| `totalPriceInPaise` | integer | `unitPriceInPaise × quantity` |
+| `status` | `"CONFIRMED"` or `"CANCELLED"` | |
+| `cancelledAt` | date-time or null | |
+| `createdAt`, `updatedAt` | date-time | |
+| `event` | object | `id`, `code`, `name`, `category`, `date`, `venue`, `address`, `city`, `imageUrl` |
+
+### Categories
+
+`Music`, `Comedy`, `Sports`, `Workshops`, `Technology`, `Art & Culture`, `Food & Lifestyle`
+
+The list is defined in `backend/src/validators/event.validator.js`, and the frontend keeps a matching list with icons in `frontend/src/utils/categories.js`.
+
+## Examples with curl
 
 ```bash
-curl http://localhost:4000/api/health
+# Register (keep the returned token)
+curl -s -X POST http://localhost:4000/api/auth/register \
+  -H "Content-Type: application/json" \
+  -d '{"name":"Your Name","email":"you@example.com","password":"a-long-password"}'
+
+# Search upcoming comedy events in Mumbai up to ₹1,000
+curl -s "http://localhost:4000/api/events/search?category=Comedy&city=Mumbai&maxPriceInPaise=100000"
+
+# Book two tickets
+curl -s -X POST http://localhost:4000/api/events/<eventId>/book \
+  -H "Content-Type: application/json" \
+  -H "Authorization: Bearer <token>" \
+  -d '{"quantity":2}'
 ```

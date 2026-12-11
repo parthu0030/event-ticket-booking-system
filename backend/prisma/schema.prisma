@@ -39,18 +39,24 @@ model Event {
   name           String
   description    String
   category       String
+  organizer      String
   venue          String
+  address        String
+  city           String
   date           DateTime
   priceInPaise   Int
   totalSeats     Int
   availableSeats Int
   imageUrl       String?
+  // Highlighted on the homepage when set by an admin.
+  isFeatured     Boolean   @default(false)
   createdAt      DateTime  @default(now())
   updatedAt      DateTime  @updatedAt
   bookings       Booking[]
 
   @@index([date])
   @@index([category])
+  @@index([city])
   @@map("events")
 }
 

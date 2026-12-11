@@ -1,8 +1,20 @@
+import { ZodError } from 'zod';
 import { ApiError } from '../utils/ApiError.js';
 
 function toHttpError(error) {
   if (error instanceof ApiError) {
     return { statusCode: error.statusCode, message: error.message };
+  }
+
+  if (error instanceof ZodError) {
+    return {
+      statusCode: 400,
+      message: 'Validation failed',
+      errors: error.issues.map((issue) => ({
+        field: issue.path.join('.') || undefined,
+        message: issue.message,
+      })),
+    };
   }
 
   if (error.type === 'entity.parse.failed') {
@@ -24,12 +36,12 @@ export function errorHandler(error, req, res, next) {
     return next(error);
   }
 
-  const { statusCode, message } = toHttpError(error);
+  const { statusCode, message, errors } = toHttpError(error);
 
   // Server-side failures are logged with their cause; details never reach the client.
   if (statusCode >= 500) {
     console.error(error);
   }
 
-  return res.status(statusCode).json({ success: false, message });
+  return res.status(statusCode).json({ success: false, message, ...(errors && { errors }) });
 }

@@ -1,5 +1,8 @@
 import { Route, Routes } from 'react-router';
-import ScrollToTop from './components/ScrollToTop.jsx';
+import ScrollToTop from './components/layout/ScrollToTop.jsx';
+import AdminRoute from './components/routing/AdminRoute.jsx';
+import GuestRoute from './components/routing/GuestRoute.jsx';
+import ProtectedRoute from './components/routing/ProtectedRoute.jsx';
 import AdminLayout from './layouts/AdminLayout.jsx';
 import AuthLayout from './layouts/AuthLayout.jsx';
 import MainLayout from './layouts/MainLayout.jsx';
@@ -8,7 +11,9 @@ import CreateEventPage from './pages/admin/CreateEventPage.jsx';
 import EditEventPage from './pages/admin/EditEventPage.jsx';
 import ManageEventsPage from './pages/admin/ManageEventsPage.jsx';
 import EventDetailsPage from './pages/EventDetailsPage.jsx';
+import ExploreEventsPage from './pages/ExploreEventsPage.jsx';
 import HomePage from './pages/HomePage.jsx';
+import InfoPage from './pages/InfoPage.jsx';
 import LoginPage from './pages/LoginPage.jsx';
 import MyBookingsPage from './pages/MyBookingsPage.jsx';
 import NotFoundPage from './pages/NotFoundPage.jsx';
@@ -23,22 +28,35 @@ export default function App() {
         <Route element={<MainLayout />}>
           {/* Public */}
           <Route index element={<HomePage />} />
+          <Route path="events" element={<ExploreEventsPage />} />
           <Route path="events/:eventId" element={<EventDetailsPage />} />
-          <Route element={<AuthLayout />}>
-            <Route path="login" element={<LoginPage />} />
-            <Route path="register" element={<RegisterPage />} />
+          <Route path="about" element={<InfoPage page="about" />} />
+          <Route path="contact" element={<InfoPage page="contact" />} />
+          <Route path="terms" element={<InfoPage page="terms" />} />
+          <Route path="privacy" element={<InfoPage page="privacy" />} />
+
+          {/* Signed-out visitors only */}
+          <Route element={<GuestRoute />}>
+            <Route element={<AuthLayout />}>
+              <Route path="login" element={<LoginPage />} />
+              <Route path="register" element={<RegisterPage />} />
+            </Route>
           </Route>
 
-          {/* Signed-in users — route guards are added with authentication */}
-          <Route path="bookings" element={<MyBookingsPage />} />
-          <Route path="profile" element={<ProfilePage />} />
+          {/* Signed-in users */}
+          <Route element={<ProtectedRoute />}>
+            <Route path="bookings" element={<MyBookingsPage />} />
+            <Route path="profile" element={<ProfilePage />} />
+          </Route>
 
-          {/* Admins — route guards are added with authentication */}
-          <Route path="admin" element={<AdminLayout />}>
-            <Route index element={<AdminDashboardPage />} />
-            <Route path="events" element={<ManageEventsPage />} />
-            <Route path="events/new" element={<CreateEventPage />} />
-            <Route path="events/:eventId/edit" element={<EditEventPage />} />
+          {/* Admins (the API enforces the same rule) */}
+          <Route path="admin" element={<AdminRoute />}>
+            <Route element={<AdminLayout />}>
+              <Route index element={<AdminDashboardPage />} />
+              <Route path="events" element={<ManageEventsPage />} />
+              <Route path="events/new" element={<CreateEventPage />} />
+              <Route path="events/:eventId/edit" element={<EditEventPage />} />
+            </Route>
           </Route>
 
           <Route path="*" element={<NotFoundPage />} />

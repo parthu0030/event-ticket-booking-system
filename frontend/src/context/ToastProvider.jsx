@@ -1,0 +1,62 @@
+import { CircleAlert, CircleCheck, X } from 'lucide-react';
+import { useCallback, useMemo, useState } from 'react';
+import { ToastContext } from './toastContext.js';
+
+const TOAST_DURATION_MS = 4500;
+
+export default function ToastProvider({ children }) {
+  const [toasts, setToasts] = useState([]);
+
+  const dismissToast = useCallback((id) => {
+    setToasts((current) => current.filter((toast) => toast.id !== id));
+  }, []);
+
+  const showToast = useCallback(
+    ({ title, description, tone = 'success' }) => {
+      const id = crypto.randomUUID();
+      setToasts((current) => [...current, { id, title, description, tone }]);
+      setTimeout(() => dismissToast(id), TOAST_DURATION_MS);
+    },
+    [dismissToast],
+  );
+
+  const value = useMemo(() => ({ showToast }), [showToast]);
+
+  return (
+    <ToastContext.Provider value={value}>
+      {children}
+      <div
+        aria-live="polite"
+        className="pointer-events-none fixed inset-x-0 bottom-4 z-50 flex flex-col items-center gap-2 px-4 sm:inset-x-auto sm:right-6 sm:bottom-6 sm:items-end"
+      >
+        {toasts.map((toast) => {
+          const Icon = toast.tone === 'error' ? CircleAlert : CircleCheck;
+          return (
+            <div
+              key={toast.id}
+              role="status"
+              className="pointer-events-auto flex w-full max-w-sm items-start gap-3 rounded-xl border border-line bg-white p-4 shadow-raised"
+            >
+              <Icon
+                aria-hidden="true"
+                className={`mt-0.5 size-5 shrink-0 ${toast.tone === 'error' ? 'text-accent' : 'text-emerald-600'}`}
+              />
+              <div className="min-w-0 flex-1">
+                <p className="text-sm font-medium">{toast.title}</p>
+                {toast.description && <p className="mt-0.5 text-sm text-muted">{toast.description}</p>}
+              </div>
+              <button
+                type="button"
+                onClick={() => dismissToast(toast.id)}
+                className="rounded p-0.5 text-muted hover:text-ink"
+                aria-label="Dismiss notification"
+              >
+                <X aria-hidden="true" className="size-4" />
+              </button>
+            </div>
+          );
+        })}
+      </div>
+    </ToastContext.Provider>
+  );
+}

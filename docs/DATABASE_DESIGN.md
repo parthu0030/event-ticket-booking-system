@@ -29,12 +29,16 @@ erDiagram
         string name
         string description
         string category
+        string organizer
         string venue
+        string address
+        string city
         datetime date "event start date and time"
         int priceInPaise "ticket price, 1 INR = 100 paise"
         int totalSeats
         int availableSeats
         string imageUrl "optional"
+        boolean isFeatured "default false"
         datetime createdAt
         datetime updatedAt
     }
@@ -76,14 +80,20 @@ erDiagram
 | `name` | TEXT | Required |
 | `description` | TEXT | Required |
 | `category` | TEXT | Required, indexed (`events_category_idx`) |
+| `organizer` | TEXT | Required |
 | `venue` | TEXT | Required |
+| `address` | TEXT | Required |
+| `city` | TEXT | Required, indexed (`events_city_idx`) |
 | `date` | DATETIME | Required, indexed (`events_date_idx`) |
 | `priceInPaise` | INTEGER | Required |
 | `totalSeats` | INTEGER | Required |
 | `availableSeats` | INTEGER | Required |
 | `imageUrl` | TEXT | Optional |
+| `isFeatured` | BOOLEAN | Default `false` |
 | `createdAt` | DATETIME | Default `CURRENT_TIMESTAMP` |
 | `updatedAt` | DATETIME | Maintained by Prisma |
+
+`category` is stored as text rather than a database enum. The allowed values are enforced by Zod in `backend/src/validators/event.validator.js`, so a new category needs no migration.
 
 ### `bookings`
 
@@ -117,21 +127,53 @@ Both foreign keys use `ON DELETE RESTRICT`: a user or event that has bookings ca
 | `status` + `cancelledAt` instead of deleting bookings | Cancellations stay in the booking history. Checking `status` makes it possible to reject a second cancellation. |
 | `cuid()` string IDs | Non-sequential, so IDs in URLs do not reveal record counts and cannot be guessed by incrementing. |
 | Unique `email` and `code` | Enforced by the database, not only by application checks, so concurrent requests cannot create duplicates. |
-| Indexes on `events.date`, `events.category`, `bookings.userId`, `bookings.eventId` | Support upcoming-event listing, filtering, booking history and per-event lookups. |
+| Indexes on `events.date`, `events.category`, `events.city`, `bookings.userId`, `bookings.eventId` | Support upcoming-event listing, category and city filters, booking history and per-event lookups. |
+| `city` as its own column, separate from `address` | The location selector and city filter match on an exact value, and `GET /api/events/cities` lists distinct cities without parsing addresses. |
+| `isFeatured` flag set by admins | The homepage carousel shows events an admin chose, rather than guessing from other data. |
+| Passwords hidden by default | The Prisma client is created with a global `omit: { user: { passwordHash: true } }`. Login is the only query that asks for the hash, so it cannot leak through any other response. |
 | Table names mapped to plural snake case (`@@map`) | Conventional SQL table names while keeping Prisma model names singular. |
 
-## Integrity rules enforced in the service layer (planned)
+## Integrity rules enforced in the service layer
 
-These rules belong to the booking and event features, which are not implemented yet. They are listed here so the schema's purpose is clear.
+These rules are implemented in `backend/src/services/` and covered by the tests in `backend/tests/`.
 
-- Booking runs in a transaction: check the event is in the future, decrement `availableSeats` only if enough seats remain, then create the booking with the computed total.
-- Cancellation runs in a transaction: only the booking's owner can cancel, only a `CONFIRMED` booking can be cancelled, and the seats are restored to the event.
-- Quantities, prices and seat counts are validated as positive integers with Zod before they reach the database.
+**Booking** (`booking.service.js`, one interactive transaction):
+
+1. Load the event. Unknown event → 404. Event date now or earlier → 400.
+2. Take the seats with one conditional update:
+
+   ```js
+   tx.event.updateMany({
+     where: { id: eventId, availableSeats: { gte: quantity } },
+     data: { availableSeats: { decrement: quantity } },
+   });
+   ```
+
+   If no row was updated there were not enough seats → 409. The check and the decrement are one statement, so parallel bookings cannot push `availableSeats` below zero.
+3. Create the booking with `unitPriceInPaise` copied from the event and `totalPriceInPaise = unitPriceInPaise × quantity`.
+
+If any step throws, the transaction rolls back and no seats are taken.
+
+**Cancellation** (one interactive transaction):
+
+1. Unknown booking → 404. Someone else's booking → 403. Already `CANCELLED` → 409. Event already started → 400.
+2. Move the booking to `CANCELLED` with a conditional update (`WHERE status = 'CONFIRMED'`), setting `cancelledAt`. If no row changed, a parallel request got there first → 409.
+3. Increment the event's `availableSeats` by the booking's quantity.
+
+**Events** (`event.service.js`):
+
+- `availableSeats` starts equal to `totalSeats` on create.
+- `PUT /events/:id` cannot change either seat count. Capacity grows only through add-seats, which increments `totalSeats` and `availableSeats` together.
+- Deleting an event with bookings is refused by the foreign key (`P2003`), which the API reports as 409.
+- A duplicate `code` is refused by the unique index (`P2002`), reported as 409.
+
+**Validation:** quantities, prices and seat counts are checked as whole numbers within limits by Zod before they reach the database (see [API_DOCUMENTATION.md](API_DOCUMENTATION.md#event-fields)).
 
 ## Migrations
 
 | Migration | Description |
 | --- | --- |
 | `20261211061856_init` | Creates `users`, `events` and `bookings` with their primary keys, unique constraints, foreign keys and indexes |
+| `20261211063544_add_event_location_organizer_featured` | Adds `organizer`, `address`, `city` (all required) and `isFeatured` (default `false`) to `events`, and the `events_city_idx` index. SQLite cannot add required columns in place, so Prisma rebuilds the table. It was applied while `events` was empty, as its generated warning requires |
 
 Apply migrations with `npm run db:deploy` (or `npm run db:migrate` when developing a schema change) from `backend/`.

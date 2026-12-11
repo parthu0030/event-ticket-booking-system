@@ -1,0 +1,91 @@
+import { Link } from 'react-router';
+import useAuth from '../../hooks/useAuth.js';
+import { SOCIAL_LINKS } from '../../utils/siteConfig.js';
+import Container from './Container.jsx';
+import Wordmark from './Wordmark.jsx';
+
+const currentYear = new Date().getFullYear();
+
+const COLUMNS = [
+  {
+    title: 'Explore',
+    links: [
+      { to: '/events', label: 'All events' },
+      { to: '/events?category=Music', label: 'Music' },
+      { to: '/events?category=Comedy', label: 'Comedy' },
+      { to: '/events?category=Sports', label: 'Sports' },
+      { to: '/events?category=Workshops', label: 'Workshops' },
+    ],
+  },
+  {
+    title: 'Your account',
+    links: [
+      { to: '/bookings', label: 'My bookings' },
+      { to: '/profile', label: 'Profile', signedIn: true },
+      { to: '/login', label: 'Log in', signedIn: false },
+      { to: '/register', label: 'Create an account', signedIn: false },
+    ],
+  },
+  {
+    title: 'Gather',
+    links: [
+      { to: '/about', label: 'About' },
+      { to: '/contact', label: 'Contact' },
+      { to: '/terms', label: 'Terms of use' },
+      { to: '/privacy', label: 'Privacy' },
+    ],
+  },
+];
+
+const socialLinks = SOCIAL_LINKS.filter((link) => link.href);
+
+export default function Footer() {
+  const { isAuthenticated } = useAuth();
+  // Links marked signedIn: true/false only show to signed-in/signed-out visitors.
+  const visible = (link) => link.signedIn === undefined || link.signedIn === isAuthenticated;
+
+  return (
+    <footer className="border-t border-line bg-white">
+      <Container className="grid gap-10 py-14 sm:grid-cols-2 lg:grid-cols-[1.6fr_1fr_1fr_1fr]">
+        <div className="max-w-xs">
+          <Wordmark />
+          <p className="mt-3 text-sm leading-relaxed text-muted">
+            Concerts, comedy, sport, workshops and more. Find what’s on and book your seats in a few steps.
+          </p>
+          {socialLinks.length > 0 && (
+            <ul className="mt-5 flex flex-wrap gap-x-4 gap-y-2 text-sm">
+              {socialLinks.map((link) => (
+                <li key={link.label}>
+                  <a href={link.href} target="_blank" rel="noreferrer" className="text-muted hover:text-ink">
+                    {link.label}
+                  </a>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+
+        {COLUMNS.map((column) => (
+          <nav key={column.title} aria-label={column.title}>
+            <h2 className="text-sm font-semibold">{column.title}</h2>
+            <ul className="mt-4 space-y-2.5">
+              {column.links.filter(visible).map((link) => (
+                <li key={link.label}>
+                  <Link to={link.to} className="text-sm text-muted transition-colors hover:text-ink">
+                    {link.label}
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          </nav>
+        ))}
+      </Container>
+      <div className="border-t border-line">
+        <Container className="flex flex-col gap-1 py-6 text-sm text-muted sm:flex-row sm:justify-between">
+          <p>© {currentYear} Gather. All rights reserved.</p>
+          <p>Prices in Indian rupees (₹).</p>
+        </Container>
+      </div>
+    </footer>
+  );
+}

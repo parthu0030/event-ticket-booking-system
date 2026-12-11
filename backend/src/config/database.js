@@ -9,4 +9,9 @@ const adapter = new PrismaBetterSqlite3({
   fileMustExist: true,
 });
 
-export const prisma = new PrismaClient({ adapter });
+export const prisma = new PrismaClient({
+  adapter,
+  // Password hashes are never selected unless a query explicitly opts in, so they
+  // cannot leak into API responses by accident.
+  omit: { user: { passwordHash: true } },
+});
