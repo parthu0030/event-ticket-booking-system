@@ -1,0 +1,77 @@
+// Gather - Event Ticket Booking System
+// Monetary values are stored as integers in paise (1 INR = 100 paise) to avoid
+// floating-point rounding errors when calculating booking totals.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+}
+
+enum Role {
+  USER
+  ADMIN
+}
+
+enum BookingStatus {
+  CONFIRMED
+  CANCELLED
+}
+
+model User {
+  id           String    @id @default(cuid())
+  name         String
+  email        String    @unique
+  passwordHash String
+  role         Role      @default(USER)
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+  bookings     Booking[]
+
+  @@map("users")
+}
+
+model Event {
+  id             String    @id @default(cuid())
+  code           String    @unique
+  name           String
+  description    String
+  category       String
+  venue          String
+  date           DateTime
+  priceInPaise   Int
+  totalSeats     Int
+  availableSeats Int
+  imageUrl       String?
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+  bookings       Booking[]
+
+  @@index([date])
+  @@index([category])
+  @@map("events")
+}
+
+model Booking {
+  id                String        @id @default(cuid())
+  userId            String
+  eventId           String
+  quantity          Int
+  // Ticket price captured at booking time, so later price edits never change history.
+  unitPriceInPaise  Int
+  totalPriceInPaise Int
+  status            BookingStatus @default(CONFIRMED)
+  cancelledAt       DateTime?
+  createdAt         DateTime      @default(now())
+  updatedAt         DateTime      @updatedAt
+  // Restrict: users and events that have bookings cannot be deleted, which
+  // preserves booking history.
+  user              User          @relation(fields: [userId], references: [id], onDelete: Restrict)
+  event             Event         @relation(fields: [eventId], references: [id], onDelete: Restrict)
+
+  @@index([userId])
+  @@index([eventId])
+  @@map("bookings")
+}
