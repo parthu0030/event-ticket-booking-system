@@ -59,7 +59,7 @@ export default function ProfilePage() {
         </section>
 
         <section aria-label="Shortcuts" className="space-y-3">
-          <Button to="/bookings" variant="secondary" align="start" className="w-full">
+          <Button to="/my-bookings" variant="secondary" align="start" className="w-full">
             <Ticket aria-hidden="true" className="size-4" />
             My bookings
           </Button>

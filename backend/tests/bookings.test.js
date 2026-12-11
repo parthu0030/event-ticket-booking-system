@@ -1,5 +1,5 @@
 import request from 'supertest';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import app from '../src/app.js';
 import { prisma } from '../src/config/database.js';
 import { authHeader, createEvent, createUser, daysFromNow } from './helpers/factories.js';
@@ -171,17 +171,21 @@ describe('POST /api/bookings/:id/cancel', () => {
     expect(await seatsLeft(event.id)).toBe(20);
   });
 
-  it("does not let a user cancel someone else's booking", async () => {
+  it("does not let a user cancel someone else's booking, or learn that it exists", async () => {
     const { token: ownerToken } = await createUser();
     const { token: otherToken } = await createUser();
     const event = await createEvent({ totalSeats: 20 });
     const { body } = await book(ownerToken, event.id, 4);
 
     const response = await cancel(otherToken, body.data.id);
+    const missing = await cancel(otherToken, 'does-not-exist');
 
-    expect(response.status).toBe(403);
-    expect(response.body.message).toBe('You can only cancel your own bookings');
+    // The same answer as for a booking that does not exist, with no booking details.
+    expect(response.status).toBe(404);
+    expect(response.body).toEqual({ success: false, message: 'Booking not found' });
+    expect(response.body).toEqual(missing.body);
     expect(await seatsLeft(event.id)).toBe(16);
+    expect((await prisma.booking.findUnique({ where: { id: body.data.id } })).status).toBe('CONFIRMED');
   });
 
   it('refuses to cancel bookings for events that have already taken place', async () => {
@@ -225,3 +229,174 @@ describe('POST /api/bookings/:id/cancel', () => {
     expect(anonymous.status).toBe(401);
   });
 });
+
+describe('booking retrieval', () => {
+  it('returns an empty list for a customer with no bookings', async () => {
+    const { token } = await createUser();
+    const { token: otherToken } = await createUser();
+    const event = await createEvent();
+    await book(otherToken, event.id, 2);
+
+    const response = await request(app).get('/api/bookings/me').set(authHeader(token));
+
+    expect(response.status).toBe(200);
+    expect(response.body).toEqual({ success: true, message: 'Bookings retrieved', data: [] });
+  });
+
+  it("includes each event's current seat availability", async () => {
+    const { token } = await createUser();
+    const event = await createEvent({ totalSeats: 30 });
+    await book(token, event.id, 3);
+
+    const response = await request(app).get('/api/bookings/me').set(authHeader(token));
+
+    expect(response.body.data[0].event).toMatchObject({ availableSeats: 27, totalSeats: 30 });
+  });
+});
+
+describe('cancellation rules and seat restoration', () => {
+  it("answers 404 for another user's already-cancelled booking too", async () => {
+    const { token: ownerToken } = await createUser();
+    const { token: otherToken } = await createUser();
+    const event = await createEvent({ totalSeats: 20 });
+    const { body } = await book(ownerToken, event.id, 2);
+    await cancel(ownerToken, body.data.id);
+
+    const response = await cancel(otherToken, body.data.id);
+
+    expect(response.status).toBe(404);
+    expect(response.body).toEqual({ success: false, message: 'Booking not found' });
+    expect(await seatsLeft(event.id)).toBe(20);
+  });
+
+  it("reports the event's restored availability in the cancellation response", async () => {
+    const { token } = await createUser();
+    const event = await createEvent({ totalSeats: 20 });
+    const { body } = await book(token, event.id, 4);
+
+    const response = await cancel(token, body.data.id);
+
+    expect(response.status).toBe(200);
+    expect(response.body.message).toBe('Booking cancelled');
+    expect(response.body.data.event).toMatchObject({ id: event.id, availableSeats: 20, totalSeats: 20 });
+  });
+
+  it('restores exactly the cancelled booking’s seats and leaves other bookings untouched', async () => {
+    const { token } = await createUser();
+    const { token: otherToken } = await createUser();
+    const event = await createEvent({ totalSeats: 50 });
+    const { body: mine } = await book(token, event.id, 3);
+    const { body: theirs } = await book(otherToken, event.id, 5);
+    expect(await seatsLeft(event.id)).toBe(42);
+
+    await cancel(token, mine.data.id);
+
+    expect(await seatsLeft(event.id)).toBe(45);
+    const other = await prisma.booking.findUnique({ where: { id: theirs.data.id } });
+    expect(other).toMatchObject({ status: 'CONFIRMED', quantity: 5, cancelledAt: null });
+  });
+
+  it('keeps a booking confirmed when its event has already started', async () => {
+    const { token, user } = await createUser();
+    const event = await createEvent({ date: new Date(Date.now() - 60_000).toISOString(), totalSeats: 10, availableSeats: 7 });
+    const booking = await prisma.booking.create({
+      data: { userId: user.id, eventId: event.id, quantity: 3, unitPriceInPaise: 1000, totalPriceInPaise: 3000 },
+    });
+
+    const response = await cancel(token, booking.id);
+
+    expect(response.status).toBe(400);
+    expect(await prisma.booking.findUnique({ where: { id: booking.id } })).toMatchObject({
+      status: 'CONFIRMED',
+      cancelledAt: null,
+    });
+    expect(await seatsLeft(event.id)).toBe(7);
+  });
+
+  it('restores the seats once when five cancellations of one booking arrive together', async () => {
+    const { token } = await createUser();
+    const event = await createEvent({ totalSeats: 20 });
+    const { body } = await book(token, event.id, 6);
+
+    const responses = await Promise.all(Array.from({ length: 5 }, () => cancel(token, body.data.id)));
+
+    expect(responses.map((response) => response.status).sort()).toEqual([200, 409, 409, 409, 409]);
+    expect(await seatsLeft(event.id)).toBe(20);
+  });
+
+  describe('when restoring the seats fails', () => {
+    afterEach(() => {
+      vi.restoreAllMocks();
+    });
+
+    it('rolls the whole cancellation back', async () => {
+      const { token } = await createUser();
+      const event = await createEvent({ totalSeats: 20 });
+      const { body } = await book(token, event.id, 4);
+
+      // Run the real transaction, but make the seat update inside it fail.
+      const realTransaction = prisma.$transaction.bind(prisma);
+      vi.spyOn(prisma, '$transaction').mockImplementation((work, options) =>
+        realTransaction((tx) => work(failingSeatUpdates(tx)), options),
+      );
+      vi.spyOn(console, 'error').mockImplementation(() => {});
+
+      const response = await cancel(token, body.data.id);
+
+      expect(response.status).toBe(500);
+      expect(response.body).toEqual({ success: false, message: 'Internal server error' });
+      vi.restoreAllMocks();
+      expect(await prisma.booking.findUnique({ where: { id: body.data.id } })).toMatchObject({
+        status: 'CONFIRMED',
+        cancelledAt: null,
+      });
+      expect(await seatsLeft(event.id)).toBe(16);
+    });
+  });
+});
+
+describe('booking history', () => {
+  it('keeps the original price, quantity and booking time after a price change and a cancellation', async () => {
+    const { token } = await createUser();
+    const event = await createEvent({ priceInPaise: 49900, totalSeats: 20 });
+    const { body } = await book(token, event.id, 3);
+    const original = await prisma.booking.findUnique({ where: { id: body.data.id } });
+
+    await prisma.event.update({ where: { id: event.id }, data: { priceInPaise: 99900 } });
+    await cancel(token, body.data.id);
+
+    const response = await request(app).get('/api/bookings/me').set(authHeader(token));
+    expect(response.body.data).toHaveLength(1);
+    expect(response.body.data[0]).toMatchObject({
+      id: original.id,
+      status: 'CANCELLED',
+      quantity: 3,
+      unitPriceInPaise: 49900,
+      totalPriceInPaise: 149700,
+      createdAt: original.createdAt.toISOString(),
+      event: { id: event.id, name: event.name },
+    });
+    expect(response.body.data[0].event).not.toHaveProperty('priceInPaise');
+  });
+});
+
+// Wraps a transaction client so that event.update throws, as if the database failed mid-way.
+function failingSeatUpdates(tx) {
+  return new Proxy(tx, {
+    get(target, property) {
+      const value = Reflect.get(target, property);
+      if (property !== 'event') return value;
+      return new Proxy(value, {
+        get(delegate, method) {
+          if (method === 'update') {
+            return async () => {
+              throw new Error('Simulated failure while restoring seats');
+            };
+          }
+          const member = Reflect.get(delegate, method);
+          return typeof member === 'function' ? member.bind(delegate) : member;
+        },
+      });
+    },
+  });
+}

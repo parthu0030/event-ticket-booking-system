@@ -20,12 +20,12 @@ cd backend
 npm test          # API: Vitest + Supertest
 
 cd frontend
-npm test          # Explore filter and sort logic, post-login redirect: Node's built-in test runner
+npm test          # Explore and My bookings logic, cancellation rule, post-login redirect: Node's built-in test runner
 ```
 
 ## Summary
 
-Latest full run: **8 test files, 107 tests, 107 passed, 0 failed, 0 skipped** (2026-12-11, 6.34 s).
+Latest full run: **8 test files, 116 tests, 116 passed, 0 failed, 0 skipped** (2026-12-11, 6.83 s).
 
 | Test file | Feature | Tests | Passed | Failed |
 | --- | --- | --- | --- | --- |
@@ -36,10 +36,10 @@ Latest full run: **8 test files, 107 tests, 107 passed, 0 failed, 0 skipped** (2
 | `tests/session.test.js` | Session cookie, logout, cross-site request protection, CORS credentials | 18 | 18 | 0 |
 | `tests/sessionCookie.test.js` | Cookie options and cookie parsing | 7 | 7 | 0 |
 | `tests/events.test.js` | Event listing, search, cities, admin CRUD, add seats | 28 | 28 | 0 |
-| `tests/bookings.test.js` | Booking, booking history, cancellation | 16 | 16 | 0 |
-| **Total** | | **107** | **107** | **0** |
+| `tests/bookings.test.js` | Booking, booking history, ownership, cancellation, seat restoration, rollback | 25 | 25 | 0 |
+| **Total** | | **116** | **116** | **0** |
 
-Frontend: **2 test files, 34 tests, 34 passed, 0 failed** (Node's built-in test runner): `frontend/src/utils/exploreFilters.test.js` (26, the Explore page's filter and sort logic) and `frontend/src/utils/authRedirect.test.js` (8, where to go after logging in). The rest of the frontend was checked with Oxlint, a production build and manual checks in a browser against the running API. Those results are in [Phase 4](#phase-4-frontend-verification), [Phase 5](#phase-5-homepage-and-event-discovery-verification), [Phase 6](#phase-6-explore-events-page) and [Phase 7](#phase-7-authentication-and-sessions).
+Frontend: **4 test files, 54 tests, 54 passed, 0 failed** (Node's built-in test runner): `frontend/src/utils/exploreFilters.test.js` (26, the Explore page's filter and sort logic), `frontend/src/utils/authRedirect.test.js` (8, where to go after logging in), `frontend/src/utils/bookingFilters.test.js` (17, My bookings filters, counts and sorting) and `frontend/src/components/bookings/bookingRules.test.js` (3, when the Cancel button shows). The rest of the frontend was checked with Oxlint, a production build and manual checks in a browser against the running API. Those results are in [Phase 4](#phase-4-frontend-verification), [Phase 5](#phase-5-homepage-and-event-discovery-verification), [Phase 6](#phase-6-explore-events-page), [Phase 7](#phase-7-authentication-and-sessions) and [Phase 8](#phase-8-booking-management).
 
 ### Red-green history
 
@@ -61,6 +61,10 @@ Each backend feature followed Red-Green-Refactor. The failing tests were written
 | Auth sessions green | 107 passed |
 | Post-login redirect red (frontend) | 8 failed |
 | Post-login redirect green (frontend) | 34 passed (whole frontend suite) |
+| Booking management red | 4 failed, 112 passed (bookings file) |
+| Booking management green | 116 passed |
+| My bookings logic red (frontend) | 1 file could not load its module, 1 failed, 36 passed |
+| My bookings logic green (frontend) | 54 passed (whole frontend suite) |
 
 ## Phase 1: API foundation (TDD record)
 
@@ -443,3 +447,88 @@ These checks found and fixed two problems:
 ### Clean-up after the checks
 
 The test account's booking had already been cancelled, so seats were back to 300 of 300. The account and its cancelled booking were then deleted. The development database is back to 1 user (the admin), 0 bookings and the demo events unchanged.
+
+## Phase 8: booking management
+
+Checked on 2026-12-11. My bookings moved to `/my-bookings` with filters, sorting, a fuller details view and a reworked cancellation flow. The API now hides other users' bookings completely and returns the event's current availability with each booking.
+
+### Backend (TDD record)
+
+1. **Tests first.** 9 new tests in `tests/bookings.test.js` (suites "booking retrieval", "cancellation rules and seat restoration" and "booking history"). One existing test was changed: a user cancelling someone else's booking used to expect `403 You can only cancel your own bookings`, and now expects the same `404 Booking not found` as an unknown ID, so the response no longer confirms that the booking exists. Nothing in `src/` had changed.
+2. **Red.** `Test Files 1 failed | 7 passed (8)`, `Tests 4 failed | 112 passed (116)`:
+   - "does not let a user cancel someone else's booking, or learn that it exists": `expected 403 to be 404`;
+   - "answers 404 for another user's already-cancelled booking too": `expected 403 to be 404`;
+   - "includes each event's current seat availability": the event summary had no `availableSeats` or `totalSeats`;
+   - "reports the event's restored availability in the cancellation response": same cause.
+3. **Green.** In `src/services/booking.service.js`: the event summary includes `availableSeats` and `totalSeats`; the cancellation looks the booking up with `findFirst({ id, userId })` and adds `userId` to the conditional status update. Result: `Test Files 8 passed (8)`, `Tests 116 passed (116)`.
+
+**Tests that passed before any change.** 6 of the 9 new tests describe behaviour that already existed, so they passed in the red run. They are kept as coverage for the requirements of this phase, not counted as red-green evidence:
+
+- an empty list for a customer with no bookings, even when someone else has bookings;
+- restoring exactly the cancelled booking's seats (bookings of 3 and 5 out of 50 leave 42; cancelling the 3 gives 45), with the other booking untouched;
+- keeping a booking `CONFIRMED` when its event started 60 seconds ago (400, seats unchanged);
+- five simultaneous cancellations of one booking: statuses `[200, 409, 409, 409, 409]`, seats back to 20 of 20 exactly once;
+- rollback: with the seat update forced to throw inside the real transaction, the API answers `500 Internal server error`, and afterwards the booking is still `CONFIRMED` with `cancelledAt` null and the seats unchanged;
+- history: after booking 3 at ₹499, raising the event's price to ₹999 and cancelling, the booking still shows quantity 3, ₹499 each, ₹1,497 in total and its original `createdAt`, and the response carries no event price to recompute from.
+
+| Area | Tests |
+| --- | --- |
+| Retrieval | Own bookings only, newest first, with event details; empty list; event availability included; 401 without a session |
+| Cancellation | Success by the owner; another user's booking (confirmed or already cancelled) answers 404 with the same body as an unknown ID and changes nothing; already cancelled 409; event started (past, and started 60 s ago) 400; unknown booking 404; 401 without a session |
+| Seat restoration | Exact count restored; never twice (sequential and 2 or 5 parallel requests); status set to `CANCELLED` with `cancelledAt`; rollback when restoring seats fails; restored availability in the response |
+| History | Original unit price, total, quantity and `createdAt` kept after a price change and a cancellation; booking never deleted |
+
+### Frontend (TDD record)
+
+`frontend/src/utils/bookingFilters.js` holds the My bookings filters, counts, sorting and messages. `canCancelBooking` in `components/bookings/bookingRules.js` gained a `now` parameter so it can be tested.
+
+1. **Tests first.** `utils/bookingFilters.test.js` (17 tests) and `components/bookings/bookingRules.test.js` (3 tests).
+2. **Red.** `tests 38, pass 36, fail 2`. `bookingFilters.test.js` could not load its module (`ERR_MODULE_NOT_FOUND`), which Node reports as one failed test. In `bookingRules.test.js`, "does not allow cancelling once the event has started" failed because the function ignored the `now` it was given. The other 2 rule tests passed, because they describe behaviour that already existed.
+3. **Green.** After adding `bookingFilters.js` and the `now` parameter: **54 passed, 0 failed** (whole frontend suite).
+
+The tests cover reading the filter and sort from the URL (unknown values fall back to the defaults), each filter (an event starting exactly now counts as past), the counts, the three sort orders with ties broken by booking ID, sorting without changing the input, the results line, and the restored-seats message in singular and plural.
+
+### Build and static checks
+
+| Check | Result |
+| --- | --- |
+| Backend `npm test` | 116/116 passed (6.83 s) |
+| `npm run lint` (Oxlint) | Exit code 0, no warnings or errors |
+| `npm test` (frontend) | 54/54 passed |
+| `npm run build` | Exit code 0. JS 478.41 kB (147.61 kB gzip), CSS 45.66 kB (9.01 kB gzip) |
+
+### Flows checked in the browser
+
+Checked against the running API and the development database. Two throwaway customers (`booking-check-a@example.com` and `booking-check-b@example.com`) were registered through the page. Before the checks the database held 1 user, 0 bookings, and "Neon Tides: An Indie Night" had 300 of 300 seats.
+
+| Flow | Result |
+| --- | --- |
+| Register, browse, book | Customer A registered, found Neon Tides through Explore search, opened it and booked 3 tickets. The confirmation showed the real booking ID and ₹2,697. The page went from 300 to **297 of 300** seats |
+| My bookings | **View my bookings** opened `/my-bookings`. One `GET /bookings/me` request. The card showed the image, "Music", name, date and time, venue and city, 3 tickets, ₹2,697, booking date, booking ID and a Confirmed badge. Chips: All 1, Upcoming events 1, Past events 0, Confirmed 1, Cancelled 0 |
+| Sorting | With a second booking (Open Mic Mayhem, 15 Dec, booked later): newest first put Open Mic first, oldest first put Neon Tides first, upcoming events first put Open Mic (the sooner event) first. The URL became `?sort=oldest` and `?sort=upcoming` |
+| Details | Image, category, Confirmed badge, "Your booking is confirmed. Your 3 seats are reserved…", booking ID, full date, time, venue with address, 3 tickets, ₹899 per ticket, ₹2,697, booked on "11 Dec 2026, 2:59 PM" |
+| Confirmation step | The dialog explained that the 3 seats go back on sale, the booking stays in the history and nothing is refunded because no payment was taken. Focus started on **Keep booking**, which closed the dialog with the booking still `CONFIRMED` |
+| Cancel | **Yes, cancel booking**: the card turned grey with a Cancelled badge and no Cancel button. Toast: "3 seats for Neon Tides: An Indie Night are back on sale. 300 of 300 seats are now available." Focus moved to that booking's **View details**. Chips: Upcoming events 1, Confirmed 1, Cancelled 1 |
+| Seats restored | `GET /events/:id`: **300 of 300**. Development database: 300 |
+| Cancel again | `POST /bookings/:id/cancel` for the same booking: **409** "This booking is already cancelled". Seats stayed **300** (not 303). The record kept quantity 3, ₹899, ₹2,697 and its creation time |
+| Cancelled details | "This booking was cancelled. The 3 seats went back on sale…", a Cancelled on row with date and time, and no Cancel button |
+| Filters | Cancelled showed only Neon Tides, Confirmed and Upcoming events only Open Mic, Past events the empty state "No past bookings" with **Show all bookings**, which cleared the filter. Each filter was kept in the URL. **Esc** closed the details dialog |
+| Old address | `/bookings?filter=cancelled` redirected to `/my-bookings?filter=cancelled` |
+| Refused cancellation | Open Mic was cancelled through the API behind the page's back, then **Yes, cancel booking** was pressed in the stale page. The API answered 409. The dialog showed "This booking can’t be cancelled / This booking is already cancelled" with only **Close**. No success toast appeared, and the list reloaded showing both bookings cancelled |
+| Second customer | Customer B saw "No bookings yet" and `GET /bookings/me` returned `[]`. Cancelling A's two bookings and a made-up ID all returned **404** "Booking not found" |
+| Ownership the other way | B booked 2 Neon Tides tickets (298 left). Signed in as A, cancelling B's confirmed booking returned **404** "Booking not found". B's booking stayed `CONFIRMED` and the seats stayed 298. A's list contained only A's 2 bookings |
+| Signed out | `GET /bookings/me` and `POST /bookings/:id/cancel` without a session: **401** "Authentication required" |
+| Desktop (1280 px) | Filter chips and the sort menu on one row, cards with the image on the left and actions on the right |
+| Mobile (375 px) | One column, no horizontal overflow (document width 375 px). The chip row scrolls sideways, as on Explore. B cancelled through the phone layout: the dialog's buttons stack full width, and the toast at the top reported 300 of 300 seats |
+| Browser console | No errors from these pages. The 401, 404 and 409 entries came from the deliberate checks above |
+
+These checks led to two small changes, both re-checked in the browser afterwards:
+
+- The cancelled details showed the cancellation time twice (in the message and in the Cancelled on row). The message now leaves it to the row.
+- After a refusal, the dialog still showed "You are cancelling…" and the list of consequences. It now shows only the API's reason and **Close**.
+
+Not exercised in the browser: a double click on **Yes, cancel booking**, and **Esc** while the cancellation request is in flight. The local request finished too quickly to interrupt. Both are guarded in code (a ref, and a dialog that ignores closing while busy). The API would also answer a duplicate with 409 without restoring seats again, as the concurrency tests show.
+
+### Clean-up after the checks
+
+Every test booking was cancelled before clean-up, so all seats had been restored. The two test accounts and their 4 cancelled bookings were then deleted. The development database matches the snapshot taken before the checks: 1 user (the admin), 0 bookings, and the same `availableSeats` for all 19 events (Neon Tides 300 of 300).

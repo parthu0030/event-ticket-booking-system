@@ -12,7 +12,7 @@ import Wordmark from './Wordmark.jsx';
 const NAV_LINKS = [
   { to: '/', label: 'Home', icon: House, end: true },
   { to: '/events', label: 'Explore events', icon: Compass },
-  { to: '/bookings', label: 'My bookings', icon: Ticket },
+  { to: '/my-bookings', label: 'My bookings', icon: Ticket },
 ];
 
 function tabClass({ isActive }) {

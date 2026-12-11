@@ -3,7 +3,7 @@
 Gather is a full-stack event ticket booking system built for the Incubyte technical assessment. People browse and search upcoming events, book tickets and cancel bookings. Administrators create and manage events and their seat capacity.
 
 > **Project status: backend and frontend implemented and verified locally.**
-> The backend has 107 passing tests (Vitest + Supertest). The frontend has 34 passing unit tests for the Explore filter and sort logic and the post-login redirect, builds and lints cleanly, and was checked end to end in the browser against the real API. See [docs/TEST_REPORT.md](docs/TEST_REPORT.md).
+> The backend has 116 passing tests (Vitest + Supertest). The frontend has 54 passing unit tests for the Explore and My bookings filter and sort logic, the cancellation rule and the post-login redirect, builds and lints cleanly, and was checked end to end in the browser against the real API. See [docs/TEST_REPORT.md](docs/TEST_REPORT.md).
 > There is no payment step: a booking is confirmed as soon as seats are reserved.
 
 | Area | Status |
@@ -46,8 +46,8 @@ Gather is a full-stack event ticket booking system built for the Incubyte techni
 **Signed-in users**
 
 - Book 1–10 tickets per booking, never more than the seats left. Past and sold-out events cannot be booked.
-- My bookings: upcoming, past and cancelled bookings, with details.
-- Cancel a confirmed booking for an event that has not started. The seats go back on sale.
+- My bookings (`/my-bookings`): every booking with its status, filtered by upcoming events, past events, confirmed or cancelled (with real counts) and sorted by newest, oldest or upcoming event. A details view shows the booking ID, event, venue and address, tickets, price per ticket, total and timestamps.
+- Cancel a confirmed booking for an event that has not started, after a confirmation step. The seats go back on sale at once, and the booking stays in the history as cancelled with its original price and quantity. Customers can only see and cancel their own bookings.
 
 **Administrators**
 
@@ -159,7 +159,7 @@ This adds 19 **fictional** events (every code starts with `DEMO-`), with dates r
 | `frontend/` | `npm run build` | Create a production build in `frontend/dist` |
 | `frontend/` | `npm run preview` | Serve the production build locally |
 | `frontend/` | `npm run lint` | Lint the frontend with Oxlint |
-| `frontend/` | `npm test` | Run the unit tests for the Explore filter and sort logic and the post-login redirect |
+| `frontend/` | `npm test` | Run the unit tests for the Explore and My bookings filter and sort logic, the cancellation rule and the post-login redirect |
 
 ## Environment variables
 
@@ -188,7 +188,7 @@ Real `.env` files are git-ignored. Only the `.env.example` templates are committ
 
 ## Development approach
 
-- **Test-driven development.** Each backend feature started with failing Vitest + Supertest tests (red), then the implementation (green), then refactoring. The red and green runs are recorded in [docs/TEST_REPORT.md](docs/TEST_REPORT.md), including the two tests that passed before their feature existed and how that was handled. The Explore page's filter and sort logic was also written test-first, with Node's built-in test runner.
+- **Test-driven development.** Each backend feature started with failing Vitest + Supertest tests (red), then the implementation (green), then refactoring. The red and green runs are recorded in [docs/TEST_REPORT.md](docs/TEST_REPORT.md), including the two tests that passed before their feature existed and how that was handled. The Explore and My bookings filter and sort logic was also written test-first, with Node's built-in test runner.
 - **Layered backend.** Routes → controllers (thin HTTP layer) → services (business logic) → Prisma. Requests are validated with Zod, and errors flow to one centralized handler.
 - **Data integrity.**
   - Money is stored as integer paise.

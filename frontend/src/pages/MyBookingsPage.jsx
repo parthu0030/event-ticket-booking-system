@@ -1,10 +1,13 @@
-import { Ticket } from 'lucide-react';
-import { useState } from 'react';
+import { RotateCw, Ticket } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
+import { useSearchParams } from 'react-router';
 import BookingCard from '../components/bookings/BookingCard.jsx';
 import BookingDetailsDialog from '../components/bookings/BookingDetailsDialog.jsx';
 import CancelBookingDialog from '../components/bookings/CancelBookingDialog.jsx';
+import SortSelect from '../components/explore/SortSelect.jsx';
 import Container from '../components/layout/Container.jsx';
 import PageHeader from '../components/layout/PageHeader.jsx';
+import Alert from '../components/ui/Alert.jsx';
 import Button from '../components/ui/Button.jsx';
 import EmptyState from '../components/ui/EmptyState.jsx';
 import ErrorState from '../components/ui/ErrorState.jsx';
@@ -14,30 +17,21 @@ import useAsync from '../hooks/useAsync.js';
 import useDocumentTitle from '../hooks/useDocumentTitle.js';
 import useToast from '../hooks/useToast.js';
 import * as bookingService from '../services/bookingService.js';
+import {
+  BOOKING_FILTERS,
+  BOOKING_SORT_OPTIONS,
+  DEFAULT_BOOKING_SORT,
+  DEFAULT_FILTER,
+  countBookings,
+  filterBookings,
+  readBookingsState,
+  restoredSeatsMessage,
+  resultsSummary,
+  sortBookings,
+} from '../utils/bookingFilters.js';
+import { getErrorMessage } from '../utils/errors.js';
 
-const isUpcoming = (booking) => new Date(booking.event.date) > new Date();
-
-const TABS = [
-  { value: 'all', label: 'All', matches: () => true, empty: 'You have not booked any events yet.' },
-  {
-    value: 'upcoming',
-    label: 'Upcoming',
-    matches: (booking) => booking.status === 'CONFIRMED' && isUpcoming(booking),
-    empty: 'You have no upcoming bookings.',
-  },
-  {
-    value: 'past',
-    label: 'Past',
-    matches: (booking) => booking.status === 'CONFIRMED' && !isUpcoming(booking),
-    empty: 'Bookings for events that have taken place appear here.',
-  },
-  {
-    value: 'cancelled',
-    label: 'Cancelled',
-    matches: (booking) => booking.status === 'CANCELLED',
-    empty: 'You have not cancelled any bookings.',
-  },
-];
+const DEFAULTS = { filter: DEFAULT_FILTER, sort: DEFAULT_BOOKING_SORT };
 
 function BookingsSkeleton() {
   return (
@@ -60,25 +54,64 @@ function BookingsSkeleton() {
 export default function MyBookingsPage() {
   useDocumentTitle('My bookings');
   const showToast = useToast();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const { filter, sort } = readBookingsState(searchParams);
+  // One request for the page; filters, counts and sorting all work on its result.
   const { data, error, isLoading, reload, setData } = useAsync(() => bookingService.listMyBookings(), []);
-  const [tab, setTab] = useState('all');
-  const [detailsBooking, setDetailsBooking] = useState(null);
-  const [bookingToCancel, setBookingToCancel] = useState(null);
+  // Dialogs keep the booking ID, so they always show the latest data for that booking.
+  const [detailsId, setDetailsId] = useState(null);
+  const [cancelId, setCancelId] = useState(null);
+  const listRef = useRef(null);
+  const summaryRef = useRef(null);
+  const focusAfterCancel = useRef(null);
 
   const bookings = data ?? [];
-  const activeTab = TABS.find((option) => option.value === tab);
-  const visible = bookings.filter(activeTab.matches);
+  const counts = countBookings(bookings);
+  const visible = sortBookings(filterBookings(bookings, filter), sort);
+  const activeFilter = BOOKING_FILTERS.find((option) => option.value === filter);
+  const sortLabel = BOOKING_SORT_OPTIONS.find((option) => option.value === sort).label;
+  const findBooking = (id) => (id ? (bookings.find((booking) => booking.id === id) ?? null) : null);
+
+  function updateParams(changes) {
+    setSearchParams(
+      (current) => {
+        const next = new URLSearchParams(current);
+        for (const [key, value] of Object.entries(changes)) {
+          if (value && value !== DEFAULTS[key]) next.set(key, value);
+          else next.delete(key);
+        }
+        return next;
+      },
+      { replace: true },
+    );
+  }
 
   function handleCancelled(cancelled) {
     setData((current) => current.map((booking) => (booking.id === cancelled.id ? cancelled : booking)));
-    setBookingToCancel(null);
-    showToast({ title: 'Booking cancelled', description: `Your seats for ${cancelled.event.name} have been released.` });
+    setCancelId(null);
+    focusAfterCancel.current = cancelled.id;
+    showToast({ title: 'Booking cancelled', description: restoredSeatsMessage(cancelled) });
   }
 
+  // The Cancel button disappears once a booking is cancelled, so focus would fall back to the
+  // page. Move it to the booking's "View details" button, or to the results line if the active
+  // filter no longer shows that booking.
+  useEffect(() => {
+    const id = focusAfterCancel.current;
+    if (!id || cancelId) return;
+    focusAfterCancel.current = null;
+    const card = [...(listRef.current?.querySelectorAll('[data-booking-id]') ?? [])].find(
+      (element) => element.dataset.bookingId === id,
+    );
+    (card?.querySelector('[data-booking-action="details"]') ?? summaryRef.current)?.focus();
+  }, [cancelId, data]);
+
   let content;
-  if (error && !data) content = <ErrorState title="We couldn’t load your bookings" error={error} onRetry={reload} />;
-  else if (isLoading && !data) content = <BookingsSkeleton />;
-  else if (bookings.length === 0) {
+  if (error && !data) {
+    content = <ErrorState title="We couldn’t load your bookings" error={error} onRetry={reload} />;
+  } else if (!data) {
+    content = <BookingsSkeleton />;
+  } else if (bookings.length === 0) {
     content = (
       <EmptyState
         icon={Ticket}
@@ -88,45 +121,102 @@ export default function MyBookingsPage() {
       />
     );
   } else if (visible.length === 0) {
-    content = <EmptyState icon={Ticket} title={`No ${activeTab.label.toLowerCase()} bookings`} description={activeTab.empty} />;
+    content = (
+      <EmptyState
+        icon={Ticket}
+        title={`No ${activeFilter.noun} bookings`}
+        description={activeFilter.empty}
+        action={
+          <Button variant="secondary" onClick={() => updateParams({ filter: DEFAULT_FILTER })}>
+            Show all bookings
+          </Button>
+        }
+      />
+    );
   } else {
     content = (
-      <div className="space-y-4">
+      <ul ref={listRef} className="space-y-4">
         {visible.map((booking) => (
-          <BookingCard key={booking.id} booking={booking} onViewDetails={setDetailsBooking} onCancel={setBookingToCancel} />
+          <li key={booking.id}>
+            <BookingCard
+              booking={booking}
+              onViewDetails={() => setDetailsId(booking.id)}
+              onCancel={() => setCancelId(booking.id)}
+            />
+          </li>
         ))}
-      </div>
+      </ul>
     );
   }
 
   return (
     <Container className="py-8 sm:py-10">
-      <PageHeader title="My bookings" description="Tickets you have booked, newest first." />
+      <PageHeader title="My bookings" description="Every ticket you have booked on Gather, with its current status." />
 
       {bookings.length > 0 && (
-        <div role="group" aria-label="Filter bookings" className="mt-8 flex gap-2 overflow-x-auto pb-1 scrollbar-none">
-          {TABS.map((option) => (
-            <FilterChip key={option.value} selected={tab === option.value} onClick={() => setTab(option.value)}>
-              {option.label}
-              <span className={tab === option.value ? 'text-neutral-300' : 'text-muted'}>
-                {bookings.filter(option.matches).length}
-              </span>
-            </FilterChip>
-          ))}
-        </div>
+        <>
+          <div className="mt-8 flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+            <div role="group" aria-label="Filter bookings" className="flex min-w-0 gap-2 overflow-x-auto pb-1 scrollbar-none">
+              {BOOKING_FILTERS.map((option) => (
+                <FilterChip
+                  key={option.value}
+                  selected={filter === option.value}
+                  onClick={() => updateParams({ filter: option.value })}
+                >
+                  {option.label}
+                  <span className={filter === option.value ? 'text-neutral-300' : 'text-muted'}>
+                    {counts[option.value]}
+                  </span>
+                </FilterChip>
+              ))}
+            </div>
+            <SortSelect
+              value={sort}
+              options={BOOKING_SORT_OPTIONS}
+              onChange={(value) => updateParams({ sort: value })}
+              className="shrink-0"
+            />
+          </div>
+
+          <p ref={summaryRef} tabIndex={-1} role="status" className="mt-4 text-sm text-muted focus:outline-none">
+            {resultsSummary(filter, visible.length)} · {sortLabel.toLowerCase()}
+          </p>
+        </>
       )}
 
-      <div className="mt-6">{content}</div>
+      {error && data && (
+        <Alert className="mt-4" title="We couldn’t refresh your bookings">
+          <span className="flex flex-wrap items-center gap-x-3 gap-y-1">
+            {getErrorMessage(error)}
+            <button type="button" onClick={reload} className="inline-flex items-center gap-1 font-medium text-ink underline underline-offset-4">
+              <RotateCw aria-hidden="true" className="size-3.5" />
+              Try again
+            </button>
+          </span>
+        </Alert>
+      )}
+
+      <div
+        className={`mt-4 transition-opacity ${isLoading && data ? 'opacity-60' : ''}`}
+        aria-busy={isLoading || undefined}
+      >
+        {content}
+      </div>
 
       <BookingDetailsDialog
-        booking={detailsBooking}
-        onClose={() => setDetailsBooking(null)}
+        booking={findBooking(detailsId)}
+        onClose={() => setDetailsId(null)}
         onCancel={(booking) => {
-          setDetailsBooking(null);
-          setBookingToCancel(booking);
+          setDetailsId(null);
+          setCancelId(booking.id);
         }}
       />
-      <CancelBookingDialog booking={bookingToCancel} onClose={() => setBookingToCancel(null)} onCancelled={handleCancelled} />
+      <CancelBookingDialog
+        booking={findBooking(cancelId)}
+        onClose={() => setCancelId(null)}
+        onCancelled={handleCancelled}
+        onRejected={reload}
+      />
     </Container>
   );
 }

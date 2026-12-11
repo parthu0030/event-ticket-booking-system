@@ -14,6 +14,9 @@ const withEvent = {
       address: true,
       city: true,
       imageUrl: true,
+      // Current availability, so the client can show the seats a cancellation restored.
+      availableSeats: true,
+      totalSeats: true,
     },
   },
 };
@@ -68,35 +71,38 @@ export function listUserBookings(userId) {
 
 export function cancelBooking({ bookingId, userId }) {
   return prisma.$transaction(async (tx) => {
-    const booking = await tx.booking.findUnique({
-      where: { id: bookingId },
+    // The lookup is scoped to the signed-in user, so another customer's booking
+    // answers exactly like one that does not exist and its existence never leaks.
+    const booking = await tx.booking.findFirst({
+      where: { id: bookingId, userId },
       include: { event: { select: { date: true } } },
     });
 
     if (!booking) {
       throw new ApiError(404, 'Booking not found');
     }
-    if (booking.userId !== userId) {
-      throw new ApiError(403, 'You can only cancel your own bookings');
-    }
     if (booking.status === 'CANCELLED') {
       throw new ApiError(409, 'This booking is already cancelled');
     }
-    if (booking.event.date <= new Date()) {
+
+    const now = new Date();
+    if (booking.event.date <= now) {
       throw new ApiError(400, 'Bookings for past events cannot be cancelled');
     }
 
-    // Only a CONFIRMED booking can move to CANCELLED, so a duplicate request
-    // that slips past the check above still cannot restore the seats twice.
+    // Only the owner's CONFIRMED booking can move to CANCELLED, so a duplicate
+    // request that slips past the checks above still cannot restore the seats twice.
     const { count } = await tx.booking.updateMany({
-      where: { id: bookingId, status: 'CONFIRMED' },
-      data: { status: 'CANCELLED', cancelledAt: new Date() },
+      where: { id: bookingId, userId, status: 'CONFIRMED' },
+      data: { status: 'CANCELLED', cancelledAt: now },
     });
 
     if (count === 0) {
       throw new ApiError(409, 'This booking is already cancelled');
     }
 
+    // Restore exactly the seats this booking held. If this fails, the status
+    // change above is rolled back with the rest of the transaction.
     await tx.event.update({
       where: { id: booking.eventId },
       data: { availableSeats: { increment: booking.quantity } },

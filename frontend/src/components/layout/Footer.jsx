@@ -21,7 +21,7 @@ const COLUMNS = [
   {
     title: 'Your account',
     links: [
-      { to: '/bookings', label: 'My bookings' },
+      { to: '/my-bookings', label: 'My bookings' },
       { to: '/profile', label: 'Profile', signedIn: true },
       { to: '/login', label: 'Log in', signedIn: false },
       { to: '/register', label: 'Create an account', signedIn: false },

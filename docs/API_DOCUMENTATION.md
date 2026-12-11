@@ -459,7 +459,7 @@ Request:
 
 ## Bookings
 
-All booking endpoints need a token. Booking and cancellation each run inside one database transaction.
+All booking endpoints need a signed-in user (the session cookie or a Bearer token). The user always comes from that session, never from the request body or URL. Booking and cancellation each run inside one database transaction.
 
 ### `POST /api/events/:id/book`
 
@@ -490,18 +490,18 @@ Request:
   "success": true,
   "message": "Booking confirmed",
   "data": {
-    "id": "cmxinqdh100065brtjf4ihro0",
-    "userId": "cmxinqd7v00005brtk2gfuz68",
-    "eventId": "cmxinqdg000035brtjlbzpy54",
+    "id": "cmxisgxl10003c3rtzet6afz5",
+    "userId": "cmxisgxic0001c3rtssvub8oh",
+    "eventId": "cmxisgxf90000c3rtcv63mkux",
     "quantity": 2,
     "unitPriceInPaise": 89900,
     "totalPriceInPaise": 179800,
     "status": "CONFIRMED",
     "cancelledAt": null,
-    "createdAt": "2026-12-11T07:21:20.053Z",
-    "updatedAt": "2026-12-11T07:21:20.053Z",
+    "createdAt": "2026-12-11T09:33:57.637Z",
+    "updatedAt": "2026-12-11T09:33:57.637Z",
     "event": {
-      "id": "cmxinqdg000035brtjlbzpy54",
+      "id": "cmxisgxf90000c3rtcv63mkux",
       "code": "DOCS-EXAMPLE-01",
       "name": "Docs Example Evening (Late Show)",
       "category": "Music",
@@ -509,7 +509,9 @@ Request:
       "venue": "Example Hall",
       "address": "1 Example Road, Example Nagar",
       "city": "Pune",
-      "imageUrl": null
+      "imageUrl": null,
+      "availableSeats": 148,
+      "totalSeats": 150
     }
   }
 }
@@ -525,9 +527,13 @@ Request:
 
 ### `GET /api/bookings/me`
 
-Lists the signed-in user's bookings (confirmed and cancelled), newest first. Each booking includes a summary of its event, in the same shape as the booking response above. Other users' bookings are never included.
+Lists the signed-in user's bookings (confirmed and cancelled), newest first. Each booking includes a summary of its event, in the same shape as the booking response above, including the event's current `availableSeats` and `totalSeats`. Other users' bookings are never included, and cancelled bookings are kept rather than deleted, with the quantity and prices they were booked at.
 
-**200 OK**: `data` is an array of [Booking](#booking) objects, message `Bookings retrieved`.
+**200 OK**: `data` is an array of [Booking](#booking) objects, message `Bookings retrieved`. A user with no bookings gets `"data": []`.
+
+| Status | `message` |
+| --- | --- |
+| 401 | `Authentication required` |
 
 ### `POST /api/bookings/:id/cancel`
 
@@ -535,30 +541,33 @@ Cancels one of the signed-in user's bookings and returns its seats to the event.
 
 Rules, checked inside one transaction:
 
-1. The booking must exist (404) and belong to the signed-in user (403).
+1. The booking is looked up by ID **and** the signed-in user, so another user's booking answers `404 Booking not found`, exactly like an ID that does not exist. The response never reveals that someone else's booking exists, or its status.
 2. It must still be `CONFIRMED` (409).
 3. Its event must not have started (400).
-4. The status change is a conditional update (`WHERE status = 'CONFIRMED'`), so two simultaneous cancellations of the same booking restore the seats only once (covered by a test).
+4. The status change is a conditional update (`WHERE id = … AND userId = … AND status = 'CONFIRMED'`), so two simultaneous cancellations of the same booking restore the seats only once (covered by a test that sends five at once: one 200, four 409).
+5. The event's `availableSeats` goes up by exactly the booking's `quantity`. If that update fails, the whole transaction rolls back and the booking stays `CONFIRMED` (covered by a test that makes the seat update fail).
 
-**200 OK**: the booking with `"status": "CANCELLED"` and `cancelledAt` set, message `Booking cancelled`. In the capture, `GET /api/events/:id` afterwards showed all 150 of 150 seats available again.
+The booking is never deleted: its `quantity`, `unitPriceInPaise`, `totalPriceInPaise` and `createdAt` stay as they were booked, even if the event's price has changed since.
+
+**200 OK**: the booking with `"status": "CANCELLED"` and `cancelledAt` set, message `Booking cancelled`. `event.availableSeats` is the availability after the seats were restored: in this capture 148 of 150 after booking, and 150 of 150 after cancelling.
 
 ```json
 {
   "success": true,
   "message": "Booking cancelled",
   "data": {
-    "id": "cmxinqdh100065brtjf4ihro0",
-    "userId": "cmxinqd7v00005brtk2gfuz68",
-    "eventId": "cmxinqdg000035brtjlbzpy54",
+    "id": "cmxisgxl10003c3rtzet6afz5",
+    "userId": "cmxisgxic0001c3rtssvub8oh",
+    "eventId": "cmxisgxf90000c3rtcv63mkux",
     "quantity": 2,
     "unitPriceInPaise": 89900,
     "totalPriceInPaise": 179800,
     "status": "CANCELLED",
-    "cancelledAt": "2026-12-11T07:21:20.061Z",
-    "createdAt": "2026-12-11T07:21:20.053Z",
-    "updatedAt": "2026-12-11T07:21:20.061Z",
+    "cancelledAt": "2026-12-11T09:33:57.649Z",
+    "createdAt": "2026-12-11T09:33:57.637Z",
+    "updatedAt": "2026-12-11T09:33:57.649Z",
     "event": {
-      "id": "cmxinqdg000035brtjlbzpy54",
+      "id": "cmxisgxf90000c3rtcv63mkux",
       "code": "DOCS-EXAMPLE-01",
       "name": "Docs Example Evening (Late Show)",
       "category": "Music",
@@ -566,7 +575,9 @@ Rules, checked inside one transaction:
       "venue": "Example Hall",
       "address": "1 Example Road, Example Nagar",
       "city": "Pune",
-      "imageUrl": null
+      "imageUrl": null,
+      "availableSeats": 150,
+      "totalSeats": 150
     }
   }
 }
@@ -576,8 +587,8 @@ Rules, checked inside one transaction:
 | --- | --- |
 | 400 | `Bookings for past events cannot be cancelled` |
 | 401 | `Authentication required` |
-| 403 | `You can only cancel your own bookings` |
-| 404 | `Booking not found` |
+| 403 | `Request origin not allowed` (cookie sent from another origin) |
+| 404 | `Booking not found` (no such booking, or it belongs to another user) |
 | 409 | `This booking is already cancelled` |
 
 ## Data shapes
@@ -618,7 +629,7 @@ Rules, checked inside one transaction:
 | `status` | `"CONFIRMED"` or `"CANCELLED"` | |
 | `cancelledAt` | date-time or null | |
 | `createdAt`, `updatedAt` | date-time | |
-| `event` | object | `id`, `code`, `name`, `category`, `date`, `venue`, `address`, `city`, `imageUrl` |
+| `event` | object | `id`, `code`, `name`, `category`, `date`, `venue`, `address`, `city`, `imageUrl`, and the event's current `availableSeats` and `totalSeats` |
 
 ### Categories
 

@@ -2,7 +2,7 @@
 
 React + Vite client for the Gather event ticket booking system.
 
-> **Status:** implemented and connected to the real API. Every page loads its data from the backend: there is no hard-coded or mock event data in the app. Oxlint reports no warnings, the production build passes, and the main flows were checked in the browser (see [docs/TEST_REPORT.md](../docs/TEST_REPORT.md#phase-4-frontend-verification)). Unit tests cover the Explore page's filter and sort logic and the post-login redirect (`npm test`); the rest was checked by hand.
+> **Status:** implemented and connected to the real API. Every page loads its data from the backend: there is no hard-coded or mock event data in the app. Oxlint reports no warnings, the production build passes, and the main flows were checked in the browser (see [docs/TEST_REPORT.md](../docs/TEST_REPORT.md#phase-4-frontend-verification)). Unit tests cover the Explore and My bookings filter and sort logic, the cancellation rule and the post-login redirect (`npm test`); the rest was checked by hand.
 
 ## Requirements
 
@@ -29,7 +29,7 @@ The dev server uses `strictPort`. If port 5173 is busy it stops with an error in
 | `npm run build` | Production build to `dist/` |
 | `npm run preview` | Serve the production build |
 | `npm run lint` | Lint with Oxlint |
-| `npm test` | Unit tests for the Explore filter and sort logic and the post-login redirect (Node's built-in test runner, no extra dependencies) |
+| `npm test` | Unit tests for the Explore and My bookings filter and sort logic, the cancellation rule and the post-login redirect (Node's built-in test runner, no extra dependencies) |
 
 ## Environment variables
 
@@ -47,7 +47,7 @@ Vite exposes `VITE_*` variables to the browser, so never put secrets in this fil
 | `/events` | Explore: search, category tabs, filters, sorting and Load more, kept in the URL (`?q=&category=&date=&from=&to=&minPrice=&maxPrice=&sort=&page=`). See [Explore events](#explore-events) | Public |
 | `/events/:eventId` | Event details and booking | Public (booking needs sign-in) |
 | `/login`, `/register` | Sign in, create an account | Signed-out only |
-| `/bookings` | My bookings: all, upcoming, past, cancelled; details and cancellation | Signed in |
+| `/my-bookings` | My bookings: filters, sorting, details and cancellation, kept in the URL (`?filter=&sort=`). See [My bookings](#my-bookings). The old `/bookings` address redirects here | Signed in |
 | `/profile` | Account details and shortcuts | Signed in |
 | `/admin` | Dashboard: live statistics, next events, low availability | Admin |
 | `/admin/events` | Manage events: search, status filter, edit, add seats, delete | Admin |
@@ -95,7 +95,7 @@ How the app talks to the API:
   - No booking for past or sold-out events.
   - Cancellation only for confirmed bookings of events that have not started.
 
-  The API stays the authority. When a booking is refused (400 or 409, for example because someone else took the last seats), the page reloads the event and shows the API's message.
+  The API stays the authority. When a booking is refused (400 or 409, for example because someone else took the last seats), the page reloads the event and shows the API's message. When a cancellation is refused, My bookings shows the API's message and reloads the list.
 - **No invented confirmations.** Confirmation dialogs show the booking returned by the API, including its real ID.
 
 ## Homepage and discovery
@@ -152,6 +152,25 @@ Layout by screen size:
 
 `utils/exploreFilters.js` reads the URL and drops values the API would reject: an unknown category, a malformed date, a negative price, or an end date before the start date. Its logic is covered by `src/utils/exploreFilters.test.js`.
 
+## My bookings
+
+`pages/MyBookingsPage.jsx` makes one `GET /bookings/me` request. Filtering, counting and sorting all work on that response, in `utils/bookingFilters.js` (covered by `utils/bookingFilters.test.js`). Requests that start while one is in flight share it, so React StrictMode's double mount in development does not send a second one.
+
+| Filter | Shows |
+| --- | --- |
+| All | Every booking |
+| Upcoming events | Confirmed bookings for events that have not started |
+| Past events | Confirmed bookings for events that have started |
+| Confirmed | Every confirmed booking |
+| Cancelled | Every cancelled booking |
+
+The counts on the filter chips are counted from the same response. Sorting: newest bookings first (the default), oldest bookings first, or upcoming events first (events still to come, soonest first, then past events, most recent first). The filter and sort live in the URL, so a reload or the back button keeps them.
+
+- **Cards** show the event image, category, name, date and time, venue and city, tickets, total, booking date, booking ID and a Confirmed or Cancelled badge. Cancelled bookings are greyed out.
+- **Details** (`BookingDetailsDialog`) add the venue address, price per ticket, the booking and cancellation times, and a status message: confirmed, already taken place, or cancelled. Prices come from the booking, never from the event's current price.
+- **Cancelling** (`CancelBookingDialog`) needs a confirmation that explains the seats go back on sale and the booking stays in the history. Focus starts on "Keep booking". A ref blocks a second request while one is in flight, and Escape cannot close the dialog mid-request. Only the API's 200 response updates the booking and shows the success toast, which reports the restored availability from that response ("300 of 300 seats are now available"). If the API refuses (already cancelled, event started, not found), the dialog shows its message with only a Close button and the list reloads. Network or server errors keep a "Try again" button. After a successful cancellation, focus moves to that booking's "View details" button, or to the results line if the filter no longer shows it.
+- **States:** skeleton while loading, an error with "Try again" if the first load fails, a "couldn't refresh" alert that keeps the list if a later load fails, an empty state for no bookings, and one per filter with "Show all bookings".
+
 ## Project structure
 
 ```
@@ -174,7 +193,7 @@ frontend/
 │   ├── layouts/                MainLayout, AuthLayout, AdminLayout
 │   ├── pages/                  Route-level pages (admin pages in pages/admin)
 │   ├── services/               API access (see above)
-│   ├── utils/                  Formatting (₹ from paise, dates), categories, date and price ranges, event status helpers, post-login redirect
+│   ├── utils/                  Formatting (₹ from paise, dates), categories, date and price ranges, event status helpers, post-login redirect, My bookings filters
 │   ├── App.jsx                 Route definitions
 │   ├── main.jsx                Entry point and providers
 │   └── index.css               Tailwind import and design tokens

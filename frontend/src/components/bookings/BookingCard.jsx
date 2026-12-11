@@ -13,7 +13,10 @@ export default function BookingCard({ booking, onViewDetails, onCancel }) {
   const cancelled = booking.status === 'CANCELLED';
 
   return (
-    <article className="flex flex-col gap-5 rounded-xl border border-line bg-white p-4 sm:flex-row sm:p-5">
+    <article
+      data-booking-id={booking.id}
+      className="flex flex-col gap-5 rounded-xl border border-line bg-white p-4 sm:flex-row sm:p-5"
+    >
       <Link
         to={`/events/${event.id}`}
         className="block aspect-[16/9] shrink-0 overflow-hidden rounded-lg bg-subtle sm:aspect-[4/3] sm:w-44"
@@ -34,7 +37,8 @@ export default function BookingCard({ booking, onViewDetails, onCancel }) {
           <BookingStatusBadge status={booking.status} />
           {eventEnded && !cancelled && <Badge>Event ended</Badge>}
         </div>
-        <h3 className="mt-2.5 text-lg leading-snug font-semibold">
+        <p className="mt-2.5 text-xs font-medium text-muted">{event.category}</p>
+        <h3 className="mt-0.5 text-lg leading-snug font-semibold break-words">
           <Link to={`/events/${event.id}`} className="hover:underline hover:underline-offset-4">
             {event.name}
           </Link>
@@ -67,11 +71,24 @@ export default function BookingCard({ booking, onViewDetails, onCancel }) {
       </div>
 
       <div className="flex gap-2 sm:w-40 sm:flex-col">
-        <Button variant="secondary" size="sm" className="flex-1 sm:flex-none" onClick={() => onViewDetails(booking)}>
+        <Button
+          variant="secondary"
+          size="sm"
+          className="flex-1 sm:flex-none"
+          onClick={() => onViewDetails(booking)}
+          data-booking-action="details"
+          aria-label={`View details of booking for ${event.name}`}
+        >
           View details
         </Button>
         {canCancelBooking(booking) && (
-          <Button variant="danger" size="sm" className="flex-1 sm:flex-none" onClick={() => onCancel(booking)}>
+          <Button
+            variant="danger"
+            size="sm"
+            className="flex-1 sm:flex-none"
+            onClick={() => onCancel(booking)}
+            aria-label={`Cancel booking for ${event.name}`}
+          >
             Cancel booking
           </Button>
         )}

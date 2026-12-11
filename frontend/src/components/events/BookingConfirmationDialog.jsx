@@ -39,7 +39,7 @@ export default function BookingConfirmationDialog({ booking, onClose }) {
             <Button variant="secondary" onClick={onClose}>
               Done
             </Button>
-            <Button to="/bookings">View my bookings</Button>
+            <Button to="/my-bookings">View my bookings</Button>
           </div>
         </>
       )}

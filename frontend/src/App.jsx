@@ -1,4 +1,4 @@
-import { Route, Routes } from 'react-router';
+import { Navigate, Route, Routes, useLocation } from 'react-router';
 import ScrollToTop from './components/layout/ScrollToTop.jsx';
 import AdminRoute from './components/routing/AdminRoute.jsx';
 import GuestRoute from './components/routing/GuestRoute.jsx';
@@ -20,6 +20,12 @@ import NotFoundPage from './pages/NotFoundPage.jsx';
 import ProfilePage from './pages/ProfilePage.jsx';
 import RegisterPage from './pages/RegisterPage.jsx';
 
+// Bookings used to live at /bookings; keep old links (and their filters) working.
+function BookingsRedirect() {
+  const { search } = useLocation();
+  return <Navigate to={{ pathname: '/my-bookings', search }} replace />;
+}
+
 export default function App() {
   return (
     <>
@@ -34,6 +40,7 @@ export default function App() {
           <Route path="contact" element={<InfoPage page="contact" />} />
           <Route path="terms" element={<InfoPage page="terms" />} />
           <Route path="privacy" element={<InfoPage page="privacy" />} />
+          <Route path="bookings" element={<BookingsRedirect />} />
 
           {/* Signed-out visitors only */}
           <Route element={<GuestRoute />}>
@@ -45,7 +52,7 @@ export default function App() {
 
           {/* Signed-in users */}
           <Route element={<ProtectedRoute />}>
-            <Route path="bookings" element={<MyBookingsPage />} />
+            <Route path="my-bookings" element={<MyBookingsPage />} />
             <Route path="profile" element={<ProfilePage />} />
           </Route>
 

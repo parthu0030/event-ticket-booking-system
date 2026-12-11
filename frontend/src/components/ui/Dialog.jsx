@@ -40,6 +40,11 @@ export default function Dialog({ open, onClose, title, description, children, si
       ref={dialogRef}
       aria-labelledby={titleId}
       onClose={onClose}
+      onCancel={(event) => {
+        // Escape: let the owner decide, so a busy dialog can stay open.
+        event.preventDefault();
+        onClose();
+      }}
       onClick={(event) => {
         // A click on the element itself (not its content) is a click on the backdrop.
         if (event.target === dialogRef.current) onClose();

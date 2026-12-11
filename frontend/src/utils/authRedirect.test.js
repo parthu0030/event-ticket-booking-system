@@ -4,7 +4,7 @@ import { getReturnTo, loginRedirectState, readResumeBooking } from './authRedire
 
 describe('loginRedirectState', () => {
   it('remembers the current path and query string', () => {
-    assert.deepEqual(loginRedirectState({ pathname: '/bookings', search: '?tab=past' }), { from: '/bookings?tab=past' });
+    assert.deepEqual(loginRedirectState({ pathname: '/my-bookings', search: '?filter=past' }), { from: '/my-bookings?filter=past' });
   });
 
   it('carries state for the page to pick up after login', () => {

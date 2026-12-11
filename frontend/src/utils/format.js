@@ -36,6 +36,7 @@ export const formatTime = (date) => timeFormat.format(new Date(date)).toUpperCas
 export const formatFullDate = (date) => fullDateFormat.format(new Date(date)); // Saturday, 13 December 2026
 export const formatShortDate = (date) => shortDateFormat.format(new Date(date)); // 13 Dec 2026
 export const formatDayAndTime = (date) => `${formatDay(date)} · ${formatTime(date)}`;
+export const formatDateTime = (date) => `${formatShortDate(date)}, ${formatTime(date)}`; // 13 Dec 2026, 7:30 PM
 
 export function pluralize(count, singular, plural = `${singular}s`) {
   return `${count} ${count === 1 ? singular : plural}`;

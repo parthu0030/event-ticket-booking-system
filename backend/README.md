@@ -2,7 +2,7 @@
 
 REST API for the Gather event ticket booking system, built with Express 5, Prisma 7 and SQLite.
 
-> **Status:** implemented and tested. Authentication with `USER` (customer) and `ADMIN` roles and HttpOnly cookie sessions, events (listing, search, filters, admin CRUD, add seats) and bookings (book, history, cancel) are complete. 107 Vitest + Supertest tests pass. Every endpoint is documented in [docs/API_DOCUMENTATION.md](../docs/API_DOCUMENTATION.md).
+> **Status:** implemented and tested. Authentication with `USER` (customer) and `ADMIN` roles and HttpOnly cookie sessions, events (listing, search, filters, admin CRUD, add seats) and bookings (book, history, cancel) are complete. 116 Vitest + Supertest tests pass. Every endpoint is documented in [docs/API_DOCUMENTATION.md](../docs/API_DOCUMENTATION.md).
 
 ## Requirements
 
@@ -114,7 +114,7 @@ backend/
 │   ├── session.test.js        Session cookie, logout, cross-site request protection, CORS credentials
 │   ├── sessionCookie.test.js  Cookie options (Secure, SameSite) and cookie parsing
 │   ├── events.test.js         Listing, search, cities, admin CRUD, add seats
-│   └── bookings.test.js       Booking, history, cancellation, concurrency
+│   └── bookings.test.js       Booking, history, ownership, cancellation, seat restoration, rollback, concurrency
 ├── prisma.config.js           Prisma CLI configuration (schema, migrations, datasource)
 ├── vitest.config.js
 └── .env.example
@@ -159,8 +159,10 @@ Request bodies, rules, status codes and real example responses are in [docs/API_
 
 - `bookTickets` and `cancelBooking` each run in one interactive Prisma transaction.
 - Seats are taken with a conditional `updateMany` (`availableSeats >= quantity`), so parallel bookings cannot oversell.
-- Cancellation flips the status only `WHERE status = 'CONFIRMED'`, so a duplicate request cannot restore seats twice.
-- Both behaviours are covered by concurrency tests in `tests/bookings.test.js`.
+- Cancellation looks the booking up by ID and the signed-in user, so another user's booking answers 404 like a missing one, and flips the status only `WHERE id, userId AND status = 'CONFIRMED'`, so a duplicate request cannot restore seats twice.
+- The seats restored are exactly the booking's `quantity`. If restoring them fails, the transaction rolls back and the booking stays `CONFIRMED`.
+- Bookings are never deleted. A cancelled booking keeps its quantity, prices and creation time, whatever happens to the event's price later.
+- These behaviours are covered in `tests/bookings.test.js`, including parallel bookings, five simultaneous cancellations and a forced failure while restoring seats.
 
 ## Response format
 

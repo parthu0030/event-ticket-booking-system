@@ -108,7 +108,7 @@ export default function ProfileMenu() {
           </div>
           <ul className="py-2">
             <li>
-              <Link to="/bookings" className={itemClass} onClick={() => setOpen(false)}>
+              <Link to="/my-bookings" className={itemClass} onClick={() => setOpen(false)}>
                 <Ticket aria-hidden="true" className="size-4 text-muted" />
                 My bookings
               </Link>
