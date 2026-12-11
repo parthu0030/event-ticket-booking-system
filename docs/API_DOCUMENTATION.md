@@ -2,7 +2,7 @@
 
 Base URL (development): `http://localhost:4000/api`
 
-Every example response below was captured from the real API on 2026-12-11. The capture ran the Express app in-process against the test database (`backend/prisma/test.db`), which is recreated on every `npm test`. It was not run against development data. The example records ("Asha Rao", "Docs Example Evening") were created for the capture and deleted afterwards. JWTs are shown as `"<jwt>"`.
+Every example response below was captured from the real API on 2026-12-11 (the session cookie and logout examples in a second capture after the authentication update). The capture ran the Express app in-process against the test database (`backend/prisma/test.db`), which is recreated on every `npm test`. It was not run against development data. The example records ("Asha Rao", "Docs Example Evening") were created for the capture and deleted afterwards. JWTs are shown as `"<jwt>"`.
 
 ## Contents
 
@@ -20,7 +20,7 @@ Every example response below was captured from the real API on 2026-12-11. The c
 
 - Requests and responses use JSON (`Content-Type: application/json`).
 - Request bodies are limited to **100 kb**.
-- CORS allows only the origin configured in `CLIENT_URL` (default `http://localhost:5173`).
+- CORS allows only the origin configured in `CLIENT_URL` (default `http://localhost:5173`), with credentials, so the browser can send the session cookie.
 - The `X-Powered-By` header is disabled.
 - **Money is always an integer number of paise** (1 INR = 100 paise). `79900` means ₹799.00.
 - Dates are ISO 8601 strings in UTC, for example `2027-01-10T14:30:00.000Z`.
@@ -71,6 +71,7 @@ For 5xx errors the message is generic. The underlying cause is logged on the ser
 | 400 | The body or query string fails validation | `Validation failed` (with `errors`) |
 | 401 | No token, or the token is invalid, expired or belongs to a deleted user | `Authentication required`, `Invalid or expired token` |
 | 403 | The user's role is not allowed to perform the action | `You do not have permission to perform this action` |
+| 403 | A request that changes data carries the session cookie but does not come from `CLIENT_URL` | `Request origin not allowed` |
 | 404 | No route matches the method and path | `Route not found: GET /api/unknown` |
 | 413 | The request body is larger than 100 kb | `request entity too large` |
 | 500 | Unexpected server error | `Internal server error` |
@@ -78,24 +79,32 @@ For 5xx errors the message is generic. The underlying cause is logged on the ser
 
 ## Authentication and roles
 
-Protected endpoints need a JWT in the `Authorization` header:
+Protected endpoints accept a JWT in either of two ways. If both are sent, the `Authorization` header is used.
 
-```
-Authorization: Bearer <jwt>
-```
+| Client | How the token is sent |
+| --- | --- |
+| The Gather web app (browsers) | The `gather_session` cookie, which the API sets on register and login |
+| API clients (curl, Postman, tests) | `Authorization: Bearer <jwt>`, using the `token` from the register or login response |
 
-- Tokens are returned by `POST /auth/register` and `POST /auth/login`. They are signed with `JWT_SECRET` and expire after `JWT_EXPIRES_IN` (default `1d`).
-- On every request the user is loaded from the database, so a deleted account stops working at once and a role change applies at once.
-- There are two roles: `USER` and `ADMIN`. Public registration always creates a `USER`. An administrator is created with `npm run db:create-admin` (see [backend/README.md](../backend/README.md#creating-an-admin-account)).
+**Session cookie.** `gather_session` is `HttpOnly` (page scripts, including injected ones, cannot read it), `SameSite=Lax` by default (`COOKIE_SAME_SITE`), `Path=/api`, and `Secure` in production. It expires together with the token. `POST /auth/logout` clears it. The web app never stores the token itself.
+
+**Cross-site request protection.** A request that changes data (`POST`, `PUT`, `PATCH`, `DELETE`) and carries the session cookie must come from the frontend: its `Origin` header, or failing that its `Referer`, has to match `CLIENT_URL`. Otherwise the API answers `403 Request origin not allowed` and does nothing. The SameSite policy already stops most cross-site requests; this check is a second layer. Requests with a Bearer token are not checked, because a browser never adds that header by itself.
+
+**Tokens.** Tokens are signed with `JWT_SECRET` using HS256 (tokens using any other algorithm are rejected) and expire after `JWT_EXPIRES_IN` (default `1d`). They carry only the user id (`sub`) and the standard `iat` and `exp` claims.
+
+- On every request the user is loaded from the database, so a deleted account stops working at once and a role change applies at once. The role is never read from the token.
+- There are two roles. `USER` is the customer role: everyone who registers publicly gets it, and a `role` field in the request is ignored. `ADMIN` is created with `npm run db:create-admin` (see [backend/README.md](../backend/README.md#creating-an-admin-account)). Admin endpoints check the role on the server; hiding admin links in the web app is not the protection.
+- Logging out clears the cookie. Tokens are stateless, so a token copied before logout keeps working until it expires. See [Known limitations](../README.md#known-limitations).
 
 ## Endpoint summary
 
 | Method | Path | Access | Purpose |
 | --- | --- | --- | --- |
 | GET | `/health` | Public | API and database status |
-| POST | `/auth/register` | Public | Create a `USER` account and get a token |
-| POST | `/auth/login` | Public | Get a token |
-| GET | `/auth/me` | Signed in | Current user |
+| POST | `/auth/register` | Public | Create a `USER` (customer) account and sign it in |
+| POST | `/auth/login` | Public | Sign in |
+| POST | `/auth/logout` | Public | Clear the session cookie |
+| GET | `/auth/me` | Signed in | Current user (used to restore a session) |
 | GET | `/events` | Public | Upcoming events (optionally include past ones) |
 | GET | `/events/search` | Public | Search and filter upcoming events |
 | GET | `/events/cities` | Public | Cities that have upcoming events |
@@ -138,7 +147,7 @@ Reports whether the API is running and can query the database. No authentication
 
 ### `POST /api/auth/register`
 
-Creates a `USER` account and signs it in.
+Creates a `USER` (customer) account and signs it in: the response sets the session cookie and also returns the token for API clients.
 
 | Field | Type | Rules |
 | --- | --- | --- |
@@ -155,6 +164,10 @@ Request:
 ```
 
 **201 Created**
+
+```
+Set-Cookie: gather_session=<jwt>; Path=/api; Expires=Sat, 12 Dec 2026 09:06:22 GMT; HttpOnly; SameSite=Lax
+```
 
 ```json
 {
@@ -188,7 +201,7 @@ The password hash is never returned by any endpoint.
 | `email` | string | Required, valid email |
 | `password` | string | Required |
 
-**200 OK**: same `data` shape as registration (`user` and `token`), with message `Logged in`.
+**200 OK**: sets the same `gather_session` cookie as registration and returns the same `data` shape (`user` and `token`), with message `Logged in`. A failed login sets no cookie.
 
 | Status | `message` |
 | --- | --- |
@@ -197,7 +210,7 @@ The password hash is never returned by any endpoint.
 
 ### `GET /api/auth/me`
 
-Returns the signed-in user. Requires a token.
+Returns the signed-in user. Requires the session cookie or a Bearer token. The web app calls it on load to restore an earlier session.
 
 **200 OK**
 
@@ -218,8 +231,26 @@ Returns the signed-in user. Requires a token.
 
 | Status | `message` |
 | --- | --- |
-| 401 | `Authentication required` (no `Bearer` token) |
-| 401 | `Invalid or expired token` (bad signature, expired, or the user no longer exists) |
+| 401 | `Authentication required` (no session cookie and no `Bearer` token) |
+| 401 | `Invalid or expired token` (bad signature, other algorithm, expired, or the user no longer exists) |
+
+### `POST /api/auth/logout`
+
+Clears the session cookie. It needs no valid session, so an expired or invalid cookie can always be cleared, and it always succeeds. When the request carries the cookie it must come from `CLIENT_URL` (see [Cross-site request protection](#authentication-and-roles)).
+
+**200 OK**
+
+```
+Set-Cookie: gather_session=; Path=/api; Expires=Thu, 01 Jan 1970 00:00:00 GMT; HttpOnly; SameSite=Lax
+```
+
+```json
+{ "success": true, "message": "Logged out", "data": null }
+```
+
+| Status | `message` |
+| --- | --- |
+| 403 | `Request origin not allowed` (the cookie was sent from another origin) |
 
 ## Events (public)
 

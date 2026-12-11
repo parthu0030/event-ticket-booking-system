@@ -10,13 +10,14 @@ import './index.css';
 createRoot(document.getElementById('root')).render(
   <StrictMode>
     <BrowserRouter>
-      <AuthProvider>
-        <CityProvider>
-          <ToastProvider>
+      {/* Toasts wrap auth, so the auth provider can report a session that has ended. */}
+      <ToastProvider>
+        <AuthProvider>
+          <CityProvider>
             <App />
-          </ToastProvider>
-        </CityProvider>
-      </AuthProvider>
+          </CityProvider>
+        </AuthProvider>
+      </ToastProvider>
     </BrowserRouter>
   </StrictMode>,
 );

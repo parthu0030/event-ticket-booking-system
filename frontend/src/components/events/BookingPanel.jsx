@@ -6,7 +6,17 @@ import AvailabilityMeter from './AvailabilityMeter.jsx';
 import { getBookingState } from './bookingState.js';
 import QuantitySelector from './QuantitySelector.jsx';
 
-export default function BookingPanel({ event, quantity, onQuantityChange, onBook, isSubmitting, error, isAuthenticated }) {
+export default function BookingPanel({
+  event,
+  quantity,
+  onQuantityChange,
+  onBook,
+  isSubmitting,
+  error,
+  isAuthenticated,
+  isCheckingSession,
+  showResumeNotice,
+}) {
   const { canBook, maxQuantity, reason, label } = getBookingState(event);
   const total = event.priceInPaise * quantity;
 
@@ -50,9 +60,22 @@ export default function BookingPanel({ event, quantity, onQuantityChange, onBook
               {error}
             </Alert>
           )}
+          {showResumeNotice && !error && (
+            <Alert tone="info" className="mt-5" title="You’re logged in">
+              Check the quantity, then select Book tickets to confirm.
+            </Alert>
+          )}
 
-          <Button size="xl" rounded="xl" className="mt-5 w-full" onClick={onBook} loading={isSubmitting}>
-            {isAuthenticated ? 'Book tickets' : 'Log in to book'}
+          {/* While an earlier session is checked, show the signed-in label rather than flash "Log in". */}
+          <Button
+            size="xl"
+            rounded="xl"
+            className="mt-5 w-full"
+            onClick={onBook}
+            loading={isSubmitting}
+            disabled={isCheckingSession}
+          >
+            {isAuthenticated || isCheckingSession ? 'Book tickets' : 'Log in to book'}
           </Button>
           <p className="mt-3 flex gap-2 text-xs leading-relaxed text-muted">
             <Info aria-hidden="true" className="mt-px size-3.5 shrink-0" />

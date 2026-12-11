@@ -3,7 +3,7 @@
 Gather is a full-stack event ticket booking system built for the Incubyte technical assessment. People browse and search upcoming events, book tickets and cancel bookings. Administrators create and manage events and their seat capacity.
 
 > **Project status: backend and frontend implemented and verified locally.**
-> The backend has 65 passing tests (Vitest + Supertest). The frontend has 26 passing unit tests for the Explore filter and sort logic, builds and lints cleanly, and was checked end to end in the browser against the real API. See [docs/TEST_REPORT.md](docs/TEST_REPORT.md).
+> The backend has 107 passing tests (Vitest + Supertest). The frontend has 34 passing unit tests for the Explore filter and sort logic and the post-login redirect, builds and lints cleanly, and was checked end to end in the browser against the real API. See [docs/TEST_REPORT.md](docs/TEST_REPORT.md).
 > There is no payment step: a booking is confirmed as soon as seats are reserved.
 
 | Area | Status |
@@ -37,6 +37,12 @@ Gather is a full-stack event ticket booking system built for the Incubyte techni
 - Event details: date and time, venue and address, organizer, description, price, seat availability and booking rules.
 - City picker in the header, built from the cities that have upcoming events. It never asks for the device's location.
 
+**Accounts**
+
+- Register (full name, email, password and confirmation) and log in, with field-level validation, loading states and clear errors. A failed login never says whether the email is registered.
+- The session lives in an HttpOnly cookie, survives reloads and browser restarts until the token expires (1 day by default), and stays in step across open tabs. Log out from the account menu or the profile page.
+- Pages that need an account send visitors to log in and bring them back afterwards. "Log in to book" keeps the chosen ticket quantity, and the booking is made only when the user confirms it again.
+
 **Signed-in users**
 
 - Book 1–10 tickets per booking, never more than the seats left. Past and sold-out events cannot be booked.
@@ -49,7 +55,7 @@ Gather is a full-stack event ticket booking system built for the Incubyte techni
 - Create and edit events, with field-level validation that mirrors the API.
 - Add seats to an event. Delete an event with a confirmation step. Events that have bookings cannot be deleted, so booking history is preserved.
 
-Public registration always creates a regular `USER`. Administrators are created from the command line (see [Create an admin account](#3-create-an-admin-account)).
+Public registration always creates a `USER`, Gather's customer role. Administrators are created from the command line (see [Create an admin account](#3-create-an-admin-account)). Admin pages are hidden from customers, and every admin endpoint also checks the role on the server.
 
 ## Tech stack
 
@@ -153,7 +159,7 @@ This adds 19 **fictional** events (every code starts with `DEMO-`), with dates r
 | `frontend/` | `npm run build` | Create a production build in `frontend/dist` |
 | `frontend/` | `npm run preview` | Serve the production build locally |
 | `frontend/` | `npm run lint` | Lint the frontend with Oxlint |
-| `frontend/` | `npm test` | Run the unit tests for the Explore filter and sort logic |
+| `frontend/` | `npm test` | Run the unit tests for the Explore filter and sort logic and the post-login redirect |
 
 ## Environment variables
 
@@ -166,7 +172,8 @@ Real `.env` files are git-ignored. Only the `.env.example` templates are committ
 | `backend/.env` | `DATABASE_URL` | SQLite file URL, relative to `backend/` (default `file:./prisma/dev.db`) |
 | `backend/.env` | `JWT_SECRET` | **Required.** Secret for signing JWTs, at least 32 characters |
 | `backend/.env` | `JWT_EXPIRES_IN` | Token lifetime, e.g. `1d` |
-| `backend/.env` | `CLIENT_URL` | Frontend origin allowed by CORS (default `http://localhost:5173`) |
+| `backend/.env` | `CLIENT_URL` | Frontend origin allowed by CORS (default `http://localhost:5173`). Cookie-authenticated requests that change data must come from it |
+| `backend/.env` | `COOKIE_SAME_SITE` | SameSite policy of the session cookie: `lax` (default), `strict` or `none`. Use `none` only when the frontend and API are on different sites; the cookie is then HTTPS-only |
 | `backend/.env` | `ADMIN_NAME` | Used only by `npm run db:create-admin` (default `Gather Admin`) |
 | `backend/.env` | `ADMIN_EMAIL` | Used only by `npm run db:create-admin` |
 | `backend/.env` | `ADMIN_PASSWORD` | Used only by `npm run db:create-admin`, at least 8 characters |
@@ -188,9 +195,14 @@ Real `.env` files are git-ignored. Only the `.env.example` templates are committ
   - Booking and cancellation each run in one database transaction, using conditional updates so parallel requests can never oversell seats or restore them twice.
   - Each booking keeps the price it was made at.
   - Events with bookings cannot be deleted.
+- **Authentication security.**
+  - Passwords are hashed with bcrypt and never returned or logged. Unknown emails and wrong passwords get the same response and take the same time.
+  - JWTs carry only the user id, are signed with HS256 (other algorithms are rejected) and expire. Every request reloads the user, so role changes and deleted accounts apply at once.
+  - The web app's token lives in an HttpOnly, SameSite=Lax cookie (Secure in production). Requests that change data with that cookie must come from `CLIENT_URL`, which blocks cross-site request forgery.
+  - Customers cannot reach admin endpoints: the server checks the role, whatever the interface shows.
 - **Frontend.**
   - API calls live in `src/services`, separate from the UI.
-  - Auth state lives in a React context with protected and admin-only routes.
+  - Auth state lives in a React context with protected and admin-only routes. The JWT is kept in an HttpOnly cookie, never in `localStorage`.
   - Every page has loading, error and empty states.
 
 ## Design
@@ -210,7 +222,10 @@ There are no gradients or glass effects. Elements that would need data Gather do
 
 - **One ticket type per event.** Each event has a single price.
 - **No payments.** Bookings are confirmed immediately and nothing is charged.
-- **Token storage.** The JWT is stored in `localStorage` so sessions survive reloads. An httpOnly cookie would be safer against XSS for a production deployment.
+- **Stateless logout.** Logging out clears the HttpOnly session cookie, but tokens are not revoked on the server. A token copied before logout (for example by an API client) keeps working until it expires (`JWT_EXPIRES_IN`, 1 day by default). Revocation would need a token denylist or a per-user session version.
+- **No login rate limiting.** Repeated failed logins are not throttled. A production deployment should add rate limiting or lockout in front of `POST /api/auth/login`.
+- **No password reset or email verification.** There is no email service, so neither is offered.
+- **Tokens in response bodies.** Register and login also return the token in the JSON body for API clients (curl, Postman). The web app ignores it and relies on the cookie.
 - **Admin events table on small screens.** It scrolls horizontally inside its card on phones.
 - **Social links.** The footer's social links are hidden until real URLs are added in `frontend/src/utils/siteConfig.js`.
 - **No server-side paging or sorting.** The search API returns every matching upcoming event, and the Explore page sorts and pages them in the browser. That is fine for the current catalogue. A large catalogue would need `limit`/`offset` and a sort parameter on the API.

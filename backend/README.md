@@ -2,7 +2,7 @@
 
 REST API for the Gather event ticket booking system, built with Express 5, Prisma 7 and SQLite.
 
-> **Status:** implemented and tested. Authentication with `USER`/`ADMIN` roles, events (listing, search, filters, admin CRUD, add seats) and bookings (book, history, cancel) are complete. 65 Vitest + Supertest tests pass. Every endpoint is documented in [docs/API_DOCUMENTATION.md](../docs/API_DOCUMENTATION.md).
+> **Status:** implemented and tested. Authentication with `USER` (customer) and `ADMIN` roles and HttpOnly cookie sessions, events (listing, search, filters, admin CRUD, add seats) and bookings (book, history, cancel) are complete. 107 Vitest + Supertest tests pass. Every endpoint is documented in [docs/API_DOCUMENTATION.md](../docs/API_DOCUMENTATION.md).
 
 ## Requirements
 
@@ -67,7 +67,8 @@ Upserts 19 fictional events whose codes start with `DEMO-` (4 are featured, and 
 | `DATABASE_URL` | No | `file:./prisma/dev.db` | SQLite file URL, resolved relative to `backend/` |
 | `JWT_SECRET` | **Yes** | none | Secret for signing JWTs, minimum 32 characters |
 | `JWT_EXPIRES_IN` | No | `1d` | Token lifetime (jsonwebtoken format) |
-| `CLIENT_URL` | No | `http://localhost:5173` | Frontend origin allowed by CORS |
+| `CLIENT_URL` | No | `http://localhost:5173` | Frontend origin allowed by CORS (with credentials). Cookie-authenticated requests that change data must come from it |
+| `COOKIE_SAME_SITE` | No | `lax` | SameSite policy of the session cookie: `lax`, `strict` or `none`. `none` is only for a frontend on a different site and makes the cookie HTTPS-only |
 | `ADMIN_NAME` | Script only | `Gather Admin` | Name for a new admin (`db:create-admin`) |
 | `ADMIN_EMAIL` | Script only | none | Email of the admin to create or promote |
 | `ADMIN_PASSWORD` | Script only | none | Password for a new admin, minimum 8 characters |
@@ -93,20 +94,25 @@ backend/
 │   ├── services/              Business logic and database access (booking and cancellation transactions)
 │   ├── routes/                Express routers, mounted under /api
 │   ├── middleware/
-│   │   ├── auth.js            authenticate (Bearer JWT) and authorize(...roles)
+│   │   ├── auth.js            authenticate (session cookie or Bearer JWT) and authorize(...roles)
+│   │   ├── csrf.js            requireTrustedOrigin: cookie requests that change data must come from CLIENT_URL
 │   │   ├── validate.js        Zod validation into req.validated
 │   │   ├── notFound.js
 │   │   └── errorHandler.js    Centralized JSON error responses
 │   ├── validators/            Zod schemas: auth, event (fields, search query), booking
-│   ├── utils/                 ApiError, success-response helper, JWT helpers, Prisma error checks
+│   ├── utils/                 ApiError, success-response helper, JWT helpers (HS256), session cookie helpers, Prisma error checks
 │   ├── app.js                 Express app (exported for Supertest)
 │   └── server.js              Starts the HTTP server, handles graceful shutdown
 ├── tests/
 │   ├── setup/                 Test database URL, global setup, per-test reset
 │   ├── helpers/factories.js   Creates users, admins, events and tokens for tests
+│   ├── helpers/session.js     Reads Set-Cookie headers and builds session cookies for tests
 │   ├── app.test.js            API conventions: 404, malformed JSON, body limit, CORS, headers
 │   ├── health.test.js         Health endpoint
-│   ├── auth.test.js           Register, login, current user
+│   ├── auth.test.js           Register, login, current user, no passwords or tokens in logs
+│   ├── authorization.test.js  Missing, malformed, forged, expired and unsigned tokens; customer vs admin access; token claims
+│   ├── session.test.js        Session cookie, logout, cross-site request protection, CORS credentials
+│   ├── sessionCookie.test.js  Cookie options (Secure, SameSite) and cookie parsing
 │   ├── events.test.js         Listing, search, cities, admin CRUD, add seats
 │   └── bookings.test.js       Booking, history, cancellation, concurrency
 ├── prisma.config.js           Prisma CLI configuration (schema, migrations, datasource)
@@ -128,7 +134,7 @@ Express 5 forwards errors from async handlers to the error middleware automatica
 | Method | Path | Access |
 | --- | --- | --- |
 | GET | `/api/health` | Public |
-| POST | `/api/auth/register`, `/api/auth/login` | Public |
+| POST | `/api/auth/register`, `/api/auth/login`, `/api/auth/logout` | Public |
 | GET | `/api/auth/me` | Signed in |
 | GET | `/api/events`, `/api/events/search`, `/api/events/cities`, `/api/events/:id` | Public |
 | POST | `/api/events` | Admin |
@@ -139,6 +145,15 @@ Express 5 forwards errors from async handlers to the error middleware automatica
 | POST | `/api/bookings/:id/cancel` | Signed in (own bookings only) |
 
 Request bodies, rules, status codes and real example responses are in [docs/API_DOCUMENTATION.md](../docs/API_DOCUMENTATION.md).
+
+### Authentication
+
+- Register and login set the `gather_session` cookie: `HttpOnly`, `SameSite=Lax` (`COOKIE_SAME_SITE`), `Path=/api`, `Secure` in production, expiring with the token. They also return the token for API clients, which send it as `Authorization: Bearer <token>`.
+- `authenticate` reads the Bearer header if present, otherwise the cookie. It verifies the JWT (HS256 only, signature and expiry) and loads the user from the database on every request.
+- `authorize('ADMIN')` guards every admin endpoint, whatever the frontend shows.
+- `requireTrustedOrigin` (in `src/middleware/csrf.js`) rejects a `POST`/`PUT`/`PATCH`/`DELETE` that carries the session cookie unless its `Origin` (or `Referer`) matches `CLIENT_URL`.
+- `POST /api/auth/logout` clears the cookie. It needs no valid session.
+- Tokens carry only `sub`, `iat` and `exp`. Passwords are bcrypt hashes, omitted from every query unless explicitly requested, and never logged.
 
 ### Booking integrity
 
@@ -181,7 +196,7 @@ See [docs/DATABASE_DESIGN.md](../docs/DATABASE_DESIGN.md) for the schema.
 - Tests use their own database (`prisma/test.db`). The Vitest global setup deletes it and applies all migrations before each run, so development data is never touched.
 - Each test starts from empty tables (`tests/setup/resetDatabase.js`), and records are created with the helpers in `tests/helpers/factories.js`.
 - Test files run sequentially because they share one SQLite file.
-- 65 tests in 5 files. The red-green history is in [docs/TEST_REPORT.md](../docs/TEST_REPORT.md).
+- 107 tests in 8 files. The red-green history is in [docs/TEST_REPORT.md](../docs/TEST_REPORT.md).
 
 ```bash
 npm test

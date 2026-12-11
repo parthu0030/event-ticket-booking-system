@@ -11,6 +11,10 @@ const envSchema = z.object({
     .min(32, 'JWT_SECRET must be at least 32 characters long'),
   JWT_EXPIRES_IN: z.string().min(1).default('1d'),
   CLIENT_URL: z.url().default('http://localhost:5173'),
+  // SameSite policy of the session cookie. Keep "lax" when the frontend and API share a
+  // site (e.g. localhost, or app.example.com and api.example.com). Use "none" only when
+  // they are on different sites; the cookie is then always marked Secure (HTTPS only).
+  COOKIE_SAME_SITE: z.enum(['lax', 'strict', 'none']).default('lax'),
 });
 
 const result = envSchema.safeParse(process.env);
@@ -19,4 +23,8 @@ if (!result.success) {
   throw new Error(`Invalid environment configuration:\n${z.prettifyError(result.error)}`);
 }
 
-export const env = Object.freeze(result.data);
+export const env = Object.freeze({
+  ...result.data,
+  // The origin (scheme, host and port) of CLIENT_URL, as browsers send it in the Origin header.
+  CLIENT_ORIGIN: new URL(result.data.CLIENT_URL).origin,
+});

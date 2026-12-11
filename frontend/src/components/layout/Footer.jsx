@@ -41,9 +41,11 @@ const COLUMNS = [
 const socialLinks = SOCIAL_LINKS.filter((link) => link.href);
 
 export default function Footer() {
-  const { isAuthenticated } = useAuth();
-  // Links marked signedIn: true/false only show to signed-in/signed-out visitors.
-  const visible = (link) => link.signedIn === undefined || link.signedIn === isAuthenticated;
+  const { status, isAuthenticated } = useAuth();
+  // Links marked signedIn: true/false only show to signed-in/signed-out visitors, and
+  // neither shows while an earlier session is still being checked.
+  const visible = (link) =>
+    link.signedIn === undefined || (status !== 'loading' && link.signedIn === isAuthenticated);
 
   return (
     <footer className="border-t border-line bg-white">

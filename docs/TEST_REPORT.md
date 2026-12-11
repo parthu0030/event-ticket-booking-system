@@ -20,23 +20,26 @@ cd backend
 npm test          # API: Vitest + Supertest
 
 cd frontend
-npm test          # Explore filter and sort logic: Node's built-in test runner
+npm test          # Explore filter and sort logic, post-login redirect: Node's built-in test runner
 ```
 
 ## Summary
 
-Latest full run: **5 test files, 65 tests, 65 passed, 0 failed, 0 skipped** (2026-12-11, 4.40 s).
+Latest full run: **8 test files, 107 tests, 107 passed, 0 failed, 0 skipped** (2026-12-11, 6.34 s).
 
 | Test file | Feature | Tests | Passed | Failed |
 | --- | --- | --- | --- | --- |
 | `tests/app.test.js` | API conventions | 5 | 5 | 0 |
 | `tests/health.test.js` | Health endpoint | 2 | 2 | 0 |
-| `tests/auth.test.js` | Registration, login, current user | 14 | 14 | 0 |
+| `tests/auth.test.js` | Registration, login, current user, logging | 19 | 19 | 0 |
+| `tests/authorization.test.js` | Token validation, customer vs admin access, token claims | 12 | 12 | 0 |
+| `tests/session.test.js` | Session cookie, logout, cross-site request protection, CORS credentials | 18 | 18 | 0 |
+| `tests/sessionCookie.test.js` | Cookie options and cookie parsing | 7 | 7 | 0 |
 | `tests/events.test.js` | Event listing, search, cities, admin CRUD, add seats | 28 | 28 | 0 |
 | `tests/bookings.test.js` | Booking, booking history, cancellation | 16 | 16 | 0 |
-| **Total** | | **65** | **65** | **0** |
+| **Total** | | **107** | **107** | **0** |
 
-Frontend: **1 test file, 26 tests, 26 passed, 0 failed** (`frontend/src/utils/exploreFilters.test.js`, Node's built-in test runner). These tests cover only the Explore page's filter and sort logic. The rest of the frontend was checked with Oxlint, a production build and manual checks in a browser against the running API. Those results are in [Phase 4](#phase-4-frontend-verification), [Phase 5](#phase-5-homepage-and-event-discovery-verification) and [Phase 6](#phase-6-explore-events-page).
+Frontend: **2 test files, 34 tests, 34 passed, 0 failed** (Node's built-in test runner): `frontend/src/utils/exploreFilters.test.js` (26, the Explore page's filter and sort logic) and `frontend/src/utils/authRedirect.test.js` (8, where to go after logging in). The rest of the frontend was checked with Oxlint, a production build and manual checks in a browser against the running API. Those results are in [Phase 4](#phase-4-frontend-verification), [Phase 5](#phase-5-homepage-and-event-discovery-verification), [Phase 6](#phase-6-explore-events-page) and [Phase 7](#phase-7-authentication-and-sessions).
 
 ### Red-green history
 
@@ -54,6 +57,10 @@ Each backend feature followed Red-Green-Refactor. The failing tests were written
 | Bookings green | 65 passed |
 | Explore logic red (frontend) | 20 failed, plus 1 suite of 6 tests that failed during setup |
 | Explore logic green (frontend) | 26 passed |
+| Auth sessions red | 17 failed, 83 passed, plus 1 file (7 tests) that could not load its module |
+| Auth sessions green | 107 passed |
+| Post-login redirect red (frontend) | 8 failed |
+| Post-login redirect green (frontend) | 34 passed (whole frontend suite) |
 
 ## Phase 1: API foundation (TDD record)
 
@@ -344,3 +351,95 @@ These checks found and fixed four problems:
 - On phones the sort label was cut off. At 360 px the search placeholder was cut off too.
 - At 768 px the sort control stretched across the whole toolbar.
 - Switching between "Pick a date" and "Date range" lost the date already chosen.
+
+## Phase 7: authentication and sessions
+
+Checked on 2026-12-11. The browser session moved from a JWT in `localStorage` to an HttpOnly cookie, with logout, cross-site request protection and stricter token checks. The login, registration, routing and booking-after-login flows were reworked on the frontend.
+
+### Backend (TDD record)
+
+1. **Tests first.** New and extended test files: `tests/session.test.js` (18), `tests/authorization.test.js` (12), `tests/sessionCookie.test.js` (7), plus 5 tests in `tests/auth.test.js` and the helper `tests/helpers/session.js`. Nothing in `src/` had changed.
+2. **Red.** `Test Files 3 failed | 5 passed (8)`, `Tests 17 failed | 83 passed (100)`. `tests/sessionCookie.test.js` could not run: `Cannot find module '../src/utils/sessionCookie.js'`. The 17 failures:
+   - 15 in `session.test.js`. No cookie was set on login or registration (`expected undefined to be defined`). `POST /api/auth/logout` answered 404. Cookie-only requests got 401. Cross-origin requests that should get 403 got 401. `Access-Control-Allow-Credentials` was missing. A disallowed origin still received `Access-Control-Allow-Origin`.
+   - 2 in `authorization.test.js`. A token signed with HS512 was accepted (`expected 200 to be 401`). Tokens carried a `role` claim (`expected [ 'exp', 'iat', 'role', 'sub' ] to deeply equal [ 'exp', 'iat', 'sub' ]`).
+3. **Green.** After the implementation (`utils/sessionCookie.js`, `middleware/csrf.js`, cookie support in `middleware/auth.js`, the logout route, HS256-only tokens with minimal claims, CORS with credentials): `Test Files 8 passed (8)`, `Tests 107 passed (107)`.
+
+**Tests that passed before any change.** 18 of the 42 new tests describe behaviour that already existed, so they passed in the red run. They are kept as regression coverage, not counted as red-green evidence:
+
+- the 4 individual registration validation cases;
+- "never writes passwords or tokens to the console";
+- 10 authorization tests: missing, malformed, forged, expired and unsigned tokens, a valid customer token, admin access, customer refused, role read from the database, HS256 header;
+- 3 session tests: no cookie after a failed login or registration, and Bearer requests not subject to the origin check.
+
+| Area | What the tests verify |
+| --- | --- |
+| Registration | Valid account (USER role, no password hash in the response), bcrypt hash stored, email lower-cased, `role: "ADMIN"` ignored, duplicate email 409, and 400 for a missing name, an invalid email, a missing password or one under 8 characters, with no account created |
+| Login | Valid credentials; a wrong password and an unknown email get the same 401; missing credentials 400; a failed login sets no cookie |
+| Authorization | 401 for a missing, malformed, forged (other secret), expired or unsigned (`alg: none`) token and for an HS512 token; 200 for a valid customer; 201 for an admin on an admin endpoint; 403 for a customer, with nothing created; a demoted admin loses access at once |
+| Session | The cookie is `HttpOnly`, `SameSite=Lax`, `Path=/api`, not `Secure` outside production (`Secure` in production and whenever `SameSite=None`), and expires with the token. It is set on register and login, restores the session on its own (`GET /auth/me`) and opens protected routes. An invalid cookie gets 401 |
+| Logout | Clears the cookie (empty value, expiry in the past, same path). It works without a session |
+| Cross-site requests | With the cookie, `POST` from the frontend origin (or with its Referer) is accepted; another origin, or no origin at all, gets 403 and nothing is booked. GET requests and Bearer requests are not affected. CORS allows credentials for the frontend origin only |
+| Tokens | Only `sub`, `iat` and `exp`; signed with HS256 |
+| Logging | Passwords (right and wrong) and tokens never reach `console.*` during register and login |
+
+### Frontend (TDD record)
+
+`frontend/src/utils/authRedirect.js` decides where to go after logging in, and validates the ticket quantity carried through login.
+
+1. **Tests first.** `authRedirect.test.js` was written with 8 tests in 3 suites.
+2. **Red.** Against a stub module whose functions throw "Not implemented": **8 tests, 0 passed, 8 failed.**
+3. **Green.** After the implementation: **8 passed.** Whole frontend suite: **34 passed, 0 failed.**
+
+The tests cover:
+
+- keeping the path and query string;
+- carrying state back to the page;
+- going home when nothing was remembered;
+- never leaving the app (`https://…`, `//…`, `/\…`, `javascript:`, relative paths);
+- never returning to `/login` or `/register`;
+- accepting only whole ticket quantities from 1 to 10.
+
+### Build and static checks
+
+| Check | Result |
+| --- | --- |
+| Backend `npm test` | 107/107 passed (6.34 s) |
+| `npm run lint` (Oxlint) | Exit code 0, no warnings or errors |
+| `npm test` (frontend) | 34/34 passed |
+| `npm run build` | Exit code 0. JS 472.75 kB (145.84 kB gzip), CSS 44.86 kB (8.92 kB gzip) |
+
+### Flows checked in the browser
+
+Checked against the running API and the development database. A throwaway account (`auth-check@example.com`) was registered through the page for these checks.
+
+| Flow | Result |
+| --- | --- |
+| Logged-out visit | No `GET /auth/me` request, nothing in `localStorage`, navbar shows **Log in** and **Sign up** |
+| Log in to book | With 3 tickets selected, **Log in to book** opened `/login` with the event and quantity in router state, and the page said "Log in to finish booking" |
+| Login validation | Empty submit: "Email is required" and "Password is required", focus on the email field. Unknown email: "Invalid email or password", focus on the password field, no cookie, no "session ended" toast |
+| Registration | **Create an account** kept the booking state. A 5-character password and a mismatched confirmation showed both errors, with focus on the password field. Pressing Enter twice quickly sent **one** register request |
+| Back to the booking | After registering: back on the event with **3** tickets selected and "You’re logged in. Check the quantity, then select Book tickets to confirm." `GET /bookings/me` returned 0 bookings, so nothing was booked automatically. Router state was cleared, so a reload showed no note |
+| Cookie | `document.cookie` did not contain `gather_session` (HttpOnly). `localStorage` held only `gather.session = "1"` |
+| Session restoration | A reload restored the account menu with no "Log in" link. One `GET /auth/me` request (after making the development StrictMode double-run share one request) |
+| Booking and cancelling with the cookie | **Book tickets** created the booking and showed its real ID. **My bookings** cancelled it, and seats went back to 300 of 300 |
+| Cross-site request | From another origin (`http://localhost:4000`), the browser sent the cookie (`GET /auth/me` → 200), but `POST /events/:id/book` got **403** "Request origin not allowed" |
+| Customer on admin pages | `/admin` showed "You don’t have access to this page", with no Admin tab or menu item. `POST /api/events` from the page got **403** "You do not have permission to perform this action" |
+| Account menu | Shows the name, email, My bookings and Profile. **Esc** closes it and returns focus to the button |
+| Logout failure | With the API stopped, **Log out** showed "We couldn’t log you out…". The user stayed signed in with the `localStorage` flag kept, and the button worked again |
+| Logout | From `/bookings`: moved to `/` (not `/login`) with "You’re logged out". `GET /auth/me` then returned 401 and the flag was cleared. **Back** reached only a login redirect. `/bookings` redirected to `/login` with `from: "/bookings"` and no `/auth/me` request |
+| Return after login | Logging in from that redirect returned to `/bookings` with "Welcome back, Auth" |
+| Session ending mid-use | After the cookie was cleared behind the app's back, opening **My bookings** showed "Your session has ended", signed the user out and redirected to `/login` with `from: "/bookings"` |
+| Duplicate email | `Auth-Check@example.com` showed "An account with this email already exists" on the email field, with focus there and no session |
+| Two tabs | Logging in in one tab signed the other tab in. Logging out moved the other tab from `/bookings` to `/login` |
+| Admin | With the test account promoted to `ADMIN` for the check, `/admin` redirected to login and came back to the dashboard. The Admin tab, an **Admin** badge and **Admin dashboard** appeared. `POST /api/events` with an empty body passed the role check and stopped at validation (400), so nothing was created |
+| Mobile (360 px) | No horizontal overflow. The account menu fits (left 88 px, right 344 px). The login page shows the booking note. After logging in, the bottom bar showed the note, quantity 2 and "Book · ₹1,798" |
+| Browser console | No errors on a fresh load. The 400, 401, 403 and 409 entries during the session came from the deliberate checks above |
+
+These checks found and fixed two problems:
+
+- In development, React StrictMode sent `GET /auth/me` twice on load. Both runs of the effect now share one request.
+- On phones, toasts covered the fixed booking bar, for example the welcome toast after logging in. They now appear at the top of the screen below 640 px and stay at the bottom right on larger screens.
+
+### Clean-up after the checks
+
+The test account's booking had already been cancelled, so seats were back to 300 of 300. The account and its cancelled booking were then deleted. The development database is back to 1 user (the admin), 0 bookings and the demo events unchanged.

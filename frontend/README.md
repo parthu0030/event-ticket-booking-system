@@ -2,7 +2,7 @@
 
 React + Vite client for the Gather event ticket booking system.
 
-> **Status:** implemented and connected to the real API. Every page loads its data from the backend: there is no hard-coded or mock event data in the app. Oxlint reports no warnings, the production build passes, and the main flows were checked in the browser (see [docs/TEST_REPORT.md](../docs/TEST_REPORT.md#phase-4-frontend-verification)). Unit tests cover the Explore page's filter and sort logic (`npm test`); the rest was checked by hand.
+> **Status:** implemented and connected to the real API. Every page loads its data from the backend: there is no hard-coded or mock event data in the app. Oxlint reports no warnings, the production build passes, and the main flows were checked in the browser (see [docs/TEST_REPORT.md](../docs/TEST_REPORT.md#phase-4-frontend-verification)). Unit tests cover the Explore page's filter and sort logic and the post-login redirect (`npm test`); the rest was checked by hand.
 
 ## Requirements
 
@@ -29,7 +29,7 @@ The dev server uses `strictPort`. If port 5173 is busy it stops with an error in
 | `npm run build` | Production build to `dist/` |
 | `npm run preview` | Serve the production build |
 | `npm run lint` | Lint with Oxlint |
-| `npm test` | Unit tests for the Explore filter and sort logic (Node's built-in test runner, no extra dependencies) |
+| `npm test` | Unit tests for the Explore filter and sort logic and the post-login redirect (Node's built-in test runner, no extra dependencies) |
 
 ## Environment variables
 
@@ -59,15 +59,28 @@ Vite exposes `VITE_*` variables to the browser, so never put secrets in this fil
 Route guards (`src/components/routing`):
 
 - `ProtectedRoute` sends signed-out visitors to `/login` and returns them to the page they wanted afterwards.
-- `AdminRoute` shows a "no access" page to signed-in users without the `ADMIN` role. The API enforces the same rule independently with 403 responses.
-- `GuestRoute` sends signed-in users away from the login and register pages.
+- `AdminRoute` shows a "no access" page to signed-in customers (the `USER` role). The API enforces the same rule independently with 403 responses, so hiding the admin links is not what protects them.
+- `GuestRoute` sends signed-in users away from the login and register pages. It is also the one place that moves a user on after logging in or registering, using `utils/authRedirect.js`: back to the page they came from (only paths inside the app are accepted), with that page's state, or home.
+
+## Authentication
+
+- **Session.** The API sets an HttpOnly `gather_session` cookie on register and login; Axios sends it with `withCredentials`. No script on the page can read the token, and the app never stores it. `localStorage` only holds `gather.session = "1"`, a flag meaning "this browser signed in before", so visitors who never did are not sent to `GET /auth/me` on every load.
+- **Restoring a session.** With the flag set, `AuthProvider` starts in a `loading` status and calls `GET /auth/me` once. Until it answers, the navbar shows a placeholder, guarded pages show a spinner, and "Book tickets" stays disabled, so a signed-in user never sees the signed-out interface flash.
+- **Session ending.** Any 401 outside login and register ends the session in that tab: a "Your session has ended" toast, then guarded pages redirect to login and come back afterwards. Logging in or out in one tab updates the other open tabs through the `storage` event.
+- **Logout.** Calls `POST /auth/logout` to clear the cookie, then clears the user and goes home in one transition, so a guarded page never flashes a login redirect. If the request fails, the user stays signed in (the cookie would still work) and a toast says so.
+- **Login and registration.**
+  - Validation mirrors the API: name 2–80 characters, a valid email, password 8–72 characters, matching confirmation. Focus moves to the first invalid field.
+  - The submit button shows a loading label and a ref blocks double submits.
+  - A duplicate email shows on the email field. A failed login shows the API's single message for unknown emails and wrong passwords, so it never reveals whether an account exists.
+  - There is no role field, and no "Remember me", because every session already lasts `JWT_EXPIRES_IN`, so the API has no shorter one to choose.
+- **Booking after login.** "Log in to book" sends the visitor to `/login` with the event and the chosen quantity in router state. After logging in or registering they return to the event with that quantity selected and a note to confirm. Nothing is booked until they select **Book tickets** again. If a session ends during a booking (401), they are sent to log in the same way.
 
 ## API integration
 
 | Service (`src/services`) | Endpoints |
 | --- | --- |
-| `api.js` | Shared Axios instance: base URL from `VITE_API_URL`, `Authorization: Bearer` header, 10 s timeout. A 401 on an authenticated request clears the session |
-| `authService.js` | `POST /auth/register`, `POST /auth/login`, `GET /auth/me` |
+| `api.js` | Shared Axios instance: base URL from `VITE_API_URL`, sends the session cookie (`withCredentials`), 10 s timeout. A 401 outside login and register ends the session |
+| `authService.js` | `POST /auth/register`, `POST /auth/login`, `POST /auth/logout`, `GET /auth/me`. Returns only the user; the token in the response body is ignored |
 | `eventService.js` | `GET /events`, `GET /events/search`, `GET /events/cities`, `GET /events/:id`, and the admin `POST /events`, `PUT /events/:id`, `DELETE /events/:id`, `POST /events/:id/add-seats` |
 | `bookingService.js` | `POST /events/:id/book`, `GET /bookings/me`, `POST /bookings/:id/cancel` |
 
@@ -75,7 +88,7 @@ Services return the response's `data`. Pages never call Axios directly.
 
 How the app talks to the API:
 
-- **Sign-in state.** `AuthProvider` restores the session on load with `GET /auth/me` and stores the JWT in `localStorage`.
+- **Sign-in state.** `AuthProvider` restores the session on load with `GET /auth/me`, using the HttpOnly cookie (see [Authentication](#authentication)).
 - **City.** `CityProvider` holds the selected city (also kept in `localStorage`) and the list of cities from the API.
 - **Booking.** The UI mirrors the API's rules:
   - 1–10 tickets, never more than the seats left.
@@ -161,7 +174,7 @@ frontend/
 │   ├── layouts/                MainLayout, AuthLayout, AdminLayout
 │   ├── pages/                  Route-level pages (admin pages in pages/admin)
 │   ├── services/               API access (see above)
-│   ├── utils/                  Formatting (₹ from paise, dates), categories, date and price ranges, event status helpers
+│   ├── utils/                  Formatting (₹ from paise, dates), categories, date and price ranges, event status helpers, post-login redirect
 │   ├── App.jsx                 Route definitions
 │   ├── main.jsx                Entry point and providers
 │   └── index.css               Tailwind import and design tokens

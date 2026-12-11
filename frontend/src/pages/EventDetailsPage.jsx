@@ -1,5 +1,5 @@
 import { CalendarX2, ChevronDown, Pencil, Ticket } from 'lucide-react';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useLocation, useNavigate, useParams } from 'react-router';
 import AvailabilityMeter from '../components/events/AvailabilityMeter.jsx';
 import BookingConfirmationDialog from '../components/events/BookingConfirmationDialog.jsx';
@@ -23,6 +23,7 @@ import useDocumentTitle from '../hooks/useDocumentTitle.js';
 import useToast from '../hooks/useToast.js';
 import * as bookingService from '../services/bookingService.js';
 import * as eventService from '../services/eventService.js';
+import { loginRedirectState, readResumeBooking } from '../utils/authRedirect.js';
 import { getErrorMessage } from '../utils/errors.js';
 import { MAX_TICKETS_PER_BOOKING } from '../utils/events.js';
 import { formatFullDate, formatPrice, formatTime, pluralize } from '../utils/format.js';
@@ -89,16 +90,27 @@ function DetailRow({ label, children }) {
 
 export default function EventDetailsPage() {
   const { eventId } = useParams();
-  const { isAuthenticated, isAdmin } = useAuth();
+  const { status, isAdmin } = useAuth();
+  const isAuthenticated = status === 'authenticated';
+  const isCheckingSession = status === 'loading';
   const navigate = useNavigate();
   const location = useLocation();
   const showToast = useToast();
   const { data: event, error, isLoading, reload } = useAsync(() => eventService.getEvent(eventId), [eventId]);
-  const [quantity, setQuantity] = useState(1);
+  // After "Log in to book", login brings the visitor back here with the quantity they chose.
+  // It is only restored: the booking waits until they select Book tickets again.
+  const [quantity, setQuantity] = useState(() => readResumeBooking(location.state)?.quantity ?? 1);
+  const [showResumeNotice, setShowResumeNotice] = useState(() => Boolean(readResumeBooking(location.state)));
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [bookingError, setBookingError] = useState(null);
   const [confirmedBooking, setConfirmedBooking] = useState(null);
   useDocumentTitle(event?.name ?? (error ? 'Event' : 'Loading event'));
+
+  // Drop the returned state once read, so a reload does not show the notice again.
+  const hasResumeState = Boolean(location.state?.resumeBooking);
+  useEffect(() => {
+    if (hasResumeState) navigate(location.pathname, { replace: true, state: null });
+  }, [hasResumeState, location.pathname, navigate]);
 
   if (isLoading && !event) return <DetailsSkeleton />;
 
@@ -128,11 +140,18 @@ export default function EventDetailsPage() {
     setQuantity(Math.max(1, Math.min(next, maxQuantity)));
   }
 
+  // Log in (or register), then come back here with the same quantity selected.
+  function goToLogin() {
+    navigate('/login', { state: loginRedirectState(location, { resumeBooking: { quantity: ticketCount } }) });
+  }
+
   async function handleBook() {
+    if (isCheckingSession) return;
     if (!isAuthenticated) {
-      navigate('/login', { state: { from: location.pathname } });
+      goToLogin();
       return;
     }
+    setShowResumeNotice(false);
     setIsSubmitting(true);
     setBookingError(null);
     try {
@@ -141,6 +160,11 @@ export default function EventDetailsPage() {
       setQuantity(1);
       reload();
     } catch (requestError) {
+      // The session ended (the auth provider has already said so): log in again, then return.
+      if (requestError.response?.status === 401) {
+        goToLogin();
+        return;
+      }
       setBookingError(getErrorMessage(requestError));
       // Seats may have sold, or the event may have started, since the page loaded.
       if (requestError.response?.status === 409 || requestError.response?.status === 400) reload();
@@ -160,6 +184,8 @@ export default function EventDetailsPage() {
     isSubmitting,
     error: bookingError,
     isAuthenticated,
+    isCheckingSession,
+    showResumeNotice: showResumeNotice && isAuthenticated,
   };
 
   return (

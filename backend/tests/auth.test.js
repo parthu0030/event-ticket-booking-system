@@ -1,6 +1,6 @@
 import bcrypt from 'bcrypt';
 import request from 'supertest';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import app from '../src/app.js';
 import { prisma } from '../src/config/database.js';
 
@@ -79,6 +79,40 @@ describe('POST /api/auth/register', () => {
     expect(response.body.message).toBe('Validation failed');
     const fields = response.body.errors.map((error) => error.field);
     expect(fields).toEqual(expect.arrayContaining(['name', 'email', 'password']));
+  });
+
+  it.each([
+    ['a missing name', { name: undefined }, 'name', 'Name is required'],
+    ['an invalid email', { email: 'asha.example.com' }, 'email', 'Enter a valid email address'],
+    ['a missing password', { password: undefined }, 'password', 'Password is required'],
+    ['a password under 8 characters', { password: 'short12' }, 'password', 'Password must be at least 8 characters'],
+  ])('rejects %s without creating an account', async (_case, change, field, message) => {
+    const response = await register({ ...newUser, ...change });
+
+    expect(response.status).toBe(400);
+    expect(response.body.errors).toContainEqual({ field, message });
+    expect(await prisma.user.count()).toBe(0);
+  });
+});
+
+describe('authentication logging', () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it('never writes passwords or tokens to the console', async () => {
+    const spies = ['log', 'info', 'warn', 'error', 'debug'].map((level) =>
+      vi.spyOn(console, level).mockImplementation(() => {}),
+    );
+
+    const { body } = await register();
+    await login({ email: newUser.email, password: newUser.password });
+    await login({ email: newUser.email, password: 'wrong-password-123' });
+
+    const written = spies.flatMap((spy) => spy.mock.calls.flat().map(String)).join('\n');
+    expect(written).not.toContain(newUser.password);
+    expect(written).not.toContain('wrong-password-123');
+    expect(written).not.toContain(body.data.token);
   });
 });
 

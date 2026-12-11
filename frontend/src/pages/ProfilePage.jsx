@@ -1,17 +1,31 @@
 import { LayoutDashboard, LogOut, Ticket } from 'lucide-react';
-import { useNavigate } from 'react-router';
+import { useState } from 'react';
 import Container from '../components/layout/Container.jsx';
 import PageHeader from '../components/layout/PageHeader.jsx';
 import Badge from '../components/ui/Badge.jsx';
 import Button from '../components/ui/Button.jsx';
 import useAuth from '../hooks/useAuth.js';
 import useDocumentTitle from '../hooks/useDocumentTitle.js';
+import useToast from '../hooks/useToast.js';
+import { getErrorMessage } from '../utils/errors.js';
 import { formatShortDate } from '../utils/format.js';
 
 export default function ProfilePage() {
   useDocumentTitle('Profile');
   const { user, isAdmin, logout } = useAuth();
-  const navigate = useNavigate();
+  const showToast = useToast();
+  const [isLoggingOut, setIsLoggingOut] = useState(false);
+
+  async function handleLogout() {
+    setIsLoggingOut(true);
+    try {
+      await logout();
+      showToast({ title: 'You’re logged out' });
+    } catch (error) {
+      setIsLoggingOut(false);
+      showToast({ title: 'We couldn’t log you out', description: getErrorMessage(error), tone: 'error' });
+    }
+  }
 
   return (
     <Container className="py-8 sm:py-10">
@@ -33,7 +47,7 @@ export default function ProfilePage() {
           <dl className="mt-6 divide-y divide-line border-t border-line text-sm">
             <div className="flex justify-between gap-4 py-3.5">
               <dt className="text-muted">Account type</dt>
-              <dd>{isAdmin ? <Badge tone="dark">Administrator</Badge> : <Badge>Member</Badge>}</dd>
+              <dd>{isAdmin ? <Badge tone="dark">Administrator</Badge> : <Badge>Customer</Badge>}</dd>
             </div>
             {user.createdAt && (
               <div className="flex justify-between gap-4 py-3.5">
@@ -55,16 +69,9 @@ export default function ProfilePage() {
               Admin dashboard
             </Button>
           )}
-          <Button
-            variant="secondary"
-            align="start" className="w-full"
-            onClick={() => {
-              logout();
-              navigate('/');
-            }}
-          >
-            <LogOut aria-hidden="true" className="size-4" />
-            Log out
+          <Button variant="secondary" align="start" className="w-full" onClick={handleLogout} loading={isLoggingOut}>
+            {!isLoggingOut && <LogOut aria-hidden="true" className="size-4" />}
+            {isLoggingOut ? 'Logging out…' : 'Log out'}
           </Button>
         </section>
       </div>

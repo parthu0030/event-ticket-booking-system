@@ -4,7 +4,17 @@ import { getBookingState } from './bookingState.js';
 import QuantitySelector from './QuantitySelector.jsx';
 
 // Fixed to the bottom of the screen below the large breakpoint, so booking stays in reach.
-export default function MobileBookingBar({ event, quantity, onQuantityChange, onBook, isSubmitting, error, isAuthenticated }) {
+export default function MobileBookingBar({
+  event,
+  quantity,
+  onQuantityChange,
+  onBook,
+  isSubmitting,
+  error,
+  isAuthenticated,
+  isCheckingSession,
+  showResumeNotice,
+}) {
   const { canBook, maxQuantity, label } = getBookingState(event);
 
   return (
@@ -15,11 +25,16 @@ export default function MobileBookingBar({ event, quantity, onQuantityChange, on
             {error}
           </p>
         )}
+        {showResumeNotice && !error && (
+          <p role="status" className="mb-2 text-sm text-muted">
+            You’re logged in. Check the quantity, then book to confirm.
+          </p>
+        )}
         {canBook ? (
           <div className="flex items-center gap-3">
             <QuantitySelector value={quantity} onChange={onQuantityChange} max={maxQuantity} disabled={isSubmitting} size="sm" />
-            <Button rounded="xl" className="flex-1" onClick={onBook} loading={isSubmitting}>
-              {isAuthenticated ? `Book · ${formatAmount(event.priceInPaise * quantity)}` : 'Log in to book'}
+            <Button rounded="xl" className="flex-1" onClick={onBook} loading={isSubmitting} disabled={isCheckingSession}>
+              {isAuthenticated || isCheckingSession ? `Book · ${formatAmount(event.priceInPaise * quantity)}` : 'Log in to book'}
             </Button>
           </div>
         ) : (
