@@ -3,7 +3,7 @@
 Gather is a full-stack event ticket booking system built for the Incubyte technical assessment. People browse and search upcoming events, book tickets and cancel bookings. Administrators create and manage events and their seat capacity.
 
 > **Project status: backend and frontend implemented and verified locally.**
-> The backend has 65 passing tests (Vitest + Supertest). The frontend builds and lints cleanly and was checked end to end in the browser against the real API. See [docs/TEST_REPORT.md](docs/TEST_REPORT.md).
+> The backend has 65 passing tests (Vitest + Supertest). The frontend has 26 passing unit tests for the Explore filter and sort logic, builds and lints cleanly, and was checked end to end in the browser against the real API. See [docs/TEST_REPORT.md](docs/TEST_REPORT.md).
 > There is no payment step: a booking is confirmed as soon as seats are reserved.
 
 | Area | Status |
@@ -27,7 +27,13 @@ Gather is a full-stack event ticket booking system built for the Incubyte techni
   - upcoming events with quick date and category filters
   - city tiles with real event counts
 - Search dialog in the header with live results as you type, keyboard navigation, and the `/` and Ctrl/⌘ + K shortcuts.
-- Explore page with text search and filters for category, date, city, price range, plus removable filter chips and an empty state.
+- Explore page with:
+  - search and category tabs
+  - filters for city, date (presets, a single date or a range), minimum and maximum price, and category, with **Apply filters** and **Clear all**
+  - removable filter chips
+  - sorting (recommended, date, price)
+  - **Load more**
+  - loading, empty and error states
 - Event details: date and time, venue and address, organizer, description, price, seat availability and booking rules.
 - City picker in the header, built from the cities that have upcoming events. It never asks for the device's location.
 
@@ -147,6 +153,7 @@ This adds 19 **fictional** events (every code starts with `DEMO-`), with dates r
 | `frontend/` | `npm run build` | Create a production build in `frontend/dist` |
 | `frontend/` | `npm run preview` | Serve the production build locally |
 | `frontend/` | `npm run lint` | Lint the frontend with Oxlint |
+| `frontend/` | `npm test` | Run the unit tests for the Explore filter and sort logic |
 
 ## Environment variables
 
@@ -174,7 +181,7 @@ Real `.env` files are git-ignored. Only the `.env.example` templates are committ
 
 ## Development approach
 
-- **Test-driven development.** Each backend feature started with failing Vitest + Supertest tests (red), then the implementation (green), then refactoring. The red and green runs are recorded in [docs/TEST_REPORT.md](docs/TEST_REPORT.md), including the two tests that passed before their feature existed and how that was handled.
+- **Test-driven development.** Each backend feature started with failing Vitest + Supertest tests (red), then the implementation (green), then refactoring. The red and green runs are recorded in [docs/TEST_REPORT.md](docs/TEST_REPORT.md), including the two tests that passed before their feature existed and how that was handled. The Explore page's filter and sort logic was also written test-first, with Node's built-in test runner.
 - **Layered backend.** Routes → controllers (thin HTTP layer) → services (business logic) → Prisma. Requests are validated with Zod, and errors flow to one centralized handler.
 - **Data integrity.**
   - Money is stored as integer paise.
@@ -206,6 +213,7 @@ There are no gradients or glass effects. Elements that would need data Gather do
 - **Token storage.** The JWT is stored in `localStorage` so sessions survive reloads. An httpOnly cookie would be safer against XSS for a production deployment.
 - **Admin events table on small screens.** It scrolls horizontally inside its card on phones.
 - **Social links.** The footer's social links are hidden until real URLs are added in `frontend/src/utils/siteConfig.js`.
+- **No server-side paging or sorting.** The search API returns every matching upcoming event, and the Explore page sorts and pages them in the browser. That is fine for the current catalogue. A large catalogue would need `limit`/`offset` and a sort parameter on the API.
 
 ## AI usage
 

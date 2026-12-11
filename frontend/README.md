@@ -2,7 +2,7 @@
 
 React + Vite client for the Gather event ticket booking system.
 
-> **Status:** implemented and connected to the real API. Every page loads its data from the backend: there is no hard-coded or mock event data in the app. Oxlint reports no warnings, the production build passes, and the main flows were checked in the browser (see [docs/TEST_REPORT.md](../docs/TEST_REPORT.md#phase-4-frontend-verification)). There is no automated frontend test suite.
+> **Status:** implemented and connected to the real API. Every page loads its data from the backend: there is no hard-coded or mock event data in the app. Oxlint reports no warnings, the production build passes, and the main flows were checked in the browser (see [docs/TEST_REPORT.md](../docs/TEST_REPORT.md#phase-4-frontend-verification)). Unit tests cover the Explore page's filter and sort logic (`npm test`); the rest was checked by hand.
 
 ## Requirements
 
@@ -29,6 +29,7 @@ The dev server uses `strictPort`. If port 5173 is busy it stops with an error in
 | `npm run build` | Production build to `dist/` |
 | `npm run preview` | Serve the production build |
 | `npm run lint` | Lint with Oxlint |
+| `npm test` | Unit tests for the Explore filter and sort logic (Node's built-in test runner, no extra dependencies) |
 
 ## Environment variables
 
@@ -43,7 +44,7 @@ Vite exposes `VITE_*` variables to the browser, so never put secrets in this fil
 | Path | Page | Access |
 | --- | --- | --- |
 | `/` | Home: featured carousel, categories, popular (or featured) events, upcoming events with quick filters, cities (see [Homepage and discovery](#homepage-and-discovery)) | Public |
-| `/events` | Explore: search and filters, kept in the URL (`?q=&category=&date=&price=`) | Public |
+| `/events` | Explore: search, category tabs, filters, sorting and Load more, kept in the URL (`?q=&category=&date=&from=&to=&minPrice=&maxPrice=&sort=&page=`). See [Explore events](#explore-events) | Public |
 | `/events/:eventId` | Event details and booking | Public (booking needs sign-in) |
 | `/login`, `/register` | Sign in, create an account | Signed-out only |
 | `/bookings` | My bookings: all, upcoming, past, cancelled; details and cancellation | Signed in |
@@ -108,6 +109,36 @@ Every number and list on the homepage comes from the API. The page loads upcomin
 
 **City picker** (`components/layout/CityPicker.jsx`). A popover listbox with "All cities" and the cities from `GET /events/cities`. It supports arrow keys, Home, End and Esc, and closes on an outside click. The choice is kept in `localStorage` and filters the homepage and Explore. The app never asks for the device's location.
 
+## Explore events
+
+`/events` (`pages/ExploreEventsPage.jsx`) searches upcoming events with `GET /api/events/search`.
+
+| Part | Behaviour |
+| --- | --- |
+| Header | Title, a search box, the selected city and the number of matching events. The search box updates the results 300 ms after typing stops, or straight away on Enter |
+| Categories | Tabs for All and the 7 categories. The active tab has a red underline, and a tab updates the results straight away. The row scrolls sideways on small screens |
+| Filters | Location, date and ticket price, plus category. Date offers Today, Tomorrow, This weekend, Next 7 days, Next 30 days, a single date or a date range. Price has minimum and maximum fields, with shortcuts. Changes stay a draft until **Apply filters**. A draft with an end date before the start date, or a minimum above the maximum, shows an error and cannot be applied. **Clear all** resets every filter |
+| Active filters | One removable chip per filter in use, plus "Clear all". On small screens the Filters button shows how many filters are active |
+| Sorting | Recommended; Date: earliest first; Price: low to high; Price: high to low |
+| Results | Cards with photo, category, date and time, venue and city, price, and seats left (or "Sold out"). They load 12 at a time, with **Load more** |
+| States | Skeleton cards while loading and the image placeholder. Separate empty states for a search with no results, filters with no results, and no upcoming events at all. An error state with "Try again" |
+
+Layout by screen size:
+
+- From 1024 px, the filters are a sticky sidebar.
+- Below 1024 px, they open in a bottom-sheet drawer. Closing the drawer without applying discards the changes.
+- Cards are one per row on phones, two from 640 px and three from 1280 px.
+
+**How the page uses the API.**
+
+- It sends only the API's own parameters: `q`, `category`, `city`, `from`, `to`, `minPriceInPaise` and `maxPriceInPaise`. Prices are entered in whole rupees and converted to paise. A chosen date becomes the start and end of that local day.
+- The API has no sorting or paging parameters. It returns every matching upcoming event, soonest first. The page sorts that list in the browser and shows it 12 at a time, so changing the sort or loading more sends no request.
+- **Recommended** puts events an admin marked as featured first, then sorts by date, soonest first. The page shows this rule next to the sort control. No popularity or personal data is behind it.
+- Each change of search text, filters or city sends one request. In development, React's StrictMode runs effects twice, so the first load shows two identical requests in the network panel; production builds send one.
+- The URL holds the filters, search text, sort and number of loaded pages, so results can be shared and the back button restores them. The city is the app-wide choice from the navbar (kept in `localStorage`), so changing it here also changes it on the homepage.
+
+`utils/exploreFilters.js` reads the URL and drops values the API would reject: an unknown category, a malformed date, a negative price, or an end date before the start date. Its logic is covered by `src/utils/exploreFilters.test.js`.
+
 ## Project structure
 
 ```
@@ -119,7 +150,8 @@ frontend/
 │   │   ├── layout/             Navbar (tabs, search trigger), CityPicker, LocationSelector (Explore's city field), Footer,
 │   │   │                       Container, PageHeader, ProfileMenu, Wordmark
 │   │   ├── search/             SearchDialog (live search with keyboard navigation)
-│   │   ├── events/             EventCard, EventGrid, EventRail, FeaturedCarousel, CategoryTiles, CityTiles, QuickFilters, EventFilters,
+│   │   ├── explore/            CategoryNav, SortSelect, ActiveFilters (Explore page)
+│   │   ├── events/             EventCard, EventGrid, EventRail, FeaturedCarousel, CategoryTiles, CityTiles, QuickFilters, EventFilters (filter panel),
 │   │   │                       BookingPanel, MobileBookingBar, QuantitySelector, AvailabilityMeter, BookingConfirmationDialog
 │   │   ├── bookings/           BookingCard, BookingDetailsDialog, CancelBookingDialog, BookingStatusBadge
 │   │   ├── admin/              EventForm (+ eventFormModel.js), EventsTable, StatCard, AddSeatsDialog, DeleteEventDialog

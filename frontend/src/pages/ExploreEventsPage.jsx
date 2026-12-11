@@ -1,9 +1,11 @@
-import { Search, SearchX, X } from 'lucide-react';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { CalendarX2, MapPin, Search, SearchX, SlidersHorizontal, Ticket, X } from 'lucide-react';
+import { startTransition, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router';
 import EventFilters from '../components/events/EventFilters.jsx';
 import EventGrid from '../components/events/EventGrid.jsx';
-import QuickFilters from '../components/events/QuickFilters.jsx';
+import ActiveFilters from '../components/explore/ActiveFilters.jsx';
+import CategoryNav from '../components/explore/CategoryNav.jsx';
+import SortSelect from '../components/explore/SortSelect.jsx';
 import Container from '../components/layout/Container.jsx';
 import Button from '../components/ui/Button.jsx';
 import Dialog from '../components/ui/Dialog.jsx';
@@ -13,228 +15,410 @@ import useAsync from '../hooks/useAsync.js';
 import useCity from '../hooks/useCity.js';
 import useDocumentTitle from '../hooks/useDocumentTitle.js';
 import * as eventService from '../services/eventService.js';
-import { CATEGORY_NAMES } from '../utils/categories.js';
-import { DATE_PRESETS, rangeForCustomDates, rangeForPreset } from '../utils/dateRanges.js';
-import { formatShortDate, pluralize } from '../utils/format.js';
-import { findPriceRange } from '../utils/priceRanges.js';
+import {
+  DEFAULT_SORT,
+  FILTER_KEYS,
+  MAX_QUERY_LENGTH,
+  PAGE_SIZE,
+  RECOMMENDED_RULE,
+  dateDraftFromFilters,
+  dateDraftToFilters,
+  dateFilterLabel,
+  priceFilterLabel,
+  readExploreState,
+  sortEvents,
+  toSearchParams,
+  validateDraft,
+} from '../utils/exploreFilters.js';
+import { pluralize } from '../utils/format.js';
 
 const SEARCH_DELAY_MS = 300;
-const FILTER_KEYS = ['q', 'category', 'date', 'from', 'to', 'price'];
-const DATE_INPUT = /^\d{4}-\d{2}-\d{2}$/;
+const CLEARED_FILTERS = Object.fromEntries(FILTER_KEYS.map((key) => [key, '']));
+const sameValue = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 
-// Reads filters from the URL, ignoring values the API would reject.
-function readFilters(searchParams) {
-  const get = (key) => searchParams.get(key)?.trim() ?? '';
-  const category = get('category');
-  const date = get('date');
-  const from = get('from');
-  const to = get('to');
-  const price = get('price');
-  return {
-    q: get('q').slice(0, 100),
-    category: CATEGORY_NAMES.includes(category) ? category : '',
-    date: DATE_PRESETS.some((preset) => preset.value === date) ? date : '',
-    from: DATE_INPUT.test(from) ? from : '',
-    to: DATE_INPUT.test(to) ? to : '',
-    price: findPriceRange(price) ? price : '',
-  };
-}
-
-function toSearchParams(filters, city) {
-  const range = filters.from || filters.to ? rangeForCustomDates(filters.from, filters.to) : rangeForPreset(filters.date);
-  const price = findPriceRange(filters.price);
-  return {
-    q: filters.q,
-    category: filters.category,
-    city,
-    from: range?.from?.toISOString(),
-    to: range?.to?.toISOString(),
-    minPriceInPaise: price?.min,
-    maxPriceInPaise: price?.max,
-  };
-}
-
-function dateLabel(filters) {
-  if (filters.from || filters.to) {
-    const from = filters.from ? formatShortDate(`${filters.from}T00:00:00`) : 'Any date';
-    const to = filters.to ? formatShortDate(`${filters.to}T00:00:00`) : 'later';
-    return `${from} – ${to}`;
-  }
-  return DATE_PRESETS.find((preset) => preset.value === filters.date)?.label;
-}
-
-function RemovableChip({ label, onRemove }) {
-  return (
-    <span className="inline-flex h-8 items-center gap-1 rounded-full bg-subtle pr-1 pl-3 text-sm">
-      {label}
-      <button
-        type="button"
-        onClick={onRemove}
-        className="flex size-6 items-center justify-center rounded-full text-muted hover:bg-neutral-200 hover:text-ink"
-        aria-label={`Remove filter: ${label}`}
-      >
-        <X aria-hidden="true" className="size-3.5" />
-      </button>
-    </span>
-  );
+// The values "Apply filters" writes, in a fixed key order so they compare reliably.
+function filterValues({ city, category, minPrice, maxPrice, date, from, to }) {
+  return { city, category, minPrice, maxPrice, date, from, to };
 }
 
 export default function ExploreEventsPage() {
   useDocumentTitle('Explore events');
   const [searchParams, setSearchParams] = useSearchParams();
   const { city, setCity } = useCity();
-  const filters = readFilters(searchParams);
+  const filters = readExploreState(searchParams);
+  const { q, sort, page } = filters;
   const [filtersOpen, setFiltersOpen] = useState(false);
+  const resultsRef = useRef(null);
+  const gridRef = useRef(null);
+  const focusCardAt = useRef(null);
 
-  // The search box updates the URL after a short pause in typing.
-  const [queryInput, setQueryInput] = useState(filters.q);
-  const [syncedQuery, setSyncedQuery] = useState(filters.q);
-  const searchTimer = useRef(null);
-  if (filters.q !== syncedQuery) {
-    // The URL changed elsewhere (e.g. the navbar search): reflect it in the box.
-    setSyncedQuery(filters.q);
-    if (filters.q !== queryInput.trim()) setQueryInput(filters.q);
-  }
-  useEffect(() => () => clearTimeout(searchTimer.current), []);
-
-  const updateFilters = useCallback(
-    (changes, options) => {
-      setSearchParams((current) => {
-        const next = new URLSearchParams(current);
-        for (const [key, value] of Object.entries(changes)) {
-          if (value) next.set(key, value);
-          else next.delete(key);
-        }
-        return next;
-      }, options);
+  // Any filter change starts again from the first page unless `keepPage` is set.
+  const updateParams = useCallback(
+    (changes, { keepPage = false, replace = false } = {}) => {
+      setSearchParams(
+        (current) => {
+          const next = new URLSearchParams(current);
+          for (const [key, value] of Object.entries(changes)) {
+            if (value) next.set(key, value);
+            else next.delete(key);
+          }
+          if (!keepPage) next.delete('page');
+          return next;
+        },
+        { replace },
+      );
     },
     [setSearchParams],
   );
 
+  // ---- Search box: updates the URL after a short pause in typing, or at once on Enter.
+  const [queryInput, setQueryInput] = useState(q);
+  const [syncedQuery, setSyncedQuery] = useState(q);
+  const searchTimer = useRef(null);
+  if (q !== syncedQuery) {
+    // The URL changed elsewhere (the navbar search, a chip, back/forward): show it in the box.
+    setSyncedQuery(q);
+    if (q !== queryInput.trim()) setQueryInput(q);
+  }
+  useEffect(() => () => clearTimeout(searchTimer.current), []);
+
   function handleQueryChange(value) {
     setQueryInput(value);
     clearTimeout(searchTimer.current);
-    searchTimer.current = setTimeout(() => updateFilters({ q: value.trim() }, { replace: true }), SEARCH_DELAY_MS);
+    searchTimer.current = setTimeout(() => updateParams({ q: value.trim() }, { replace: true }), SEARCH_DELAY_MS);
   }
 
-  function clearAll() {
+  function submitQuery(event) {
+    event.preventDefault();
+    clearTimeout(searchTimer.current);
+    updateParams({ q: queryInput.trim() }, { replace: true });
+  }
+
+  function clearQuery() {
     clearTimeout(searchTimer.current);
     setQueryInput('');
-    updateFilters(Object.fromEntries(FILTER_KEYS.map((key) => [key, ''])));
-    setCity('');
+    updateParams({ q: '' });
   }
 
+  // ---- Filter panel draft. Edits stay local until "Apply filters". Each edit remembers the
+  // applied value it started from; if that filter changes elsewhere (a category tab, a chip,
+  // the navbar city picker), the panel shows the new value instead of the stale edit.
+  const applied = {
+    city: { city },
+    category: { category: filters.category },
+    price: { minPrice: filters.minPrice, maxPrice: filters.maxPrice },
+    date: dateDraftFromFilters(filters),
+  };
+  const [edits, setEdits] = useState({});
+  const draftGroup = (group) => {
+    const edit = edits[group];
+    return edit && sameValue(edit.base, applied[group]) ? edit.value : applied[group];
+  };
+  const draft = { ...draftGroup('city'), ...draftGroup('category'), ...draftGroup('price'), date: draftGroup('date') };
+  const draftErrors = validateDraft(draft);
+  const draftIsValid = Object.keys(draftErrors).length === 0;
+  const draftValues = filterValues({ ...draft, ...dateDraftToFilters(draft.date) });
+  const draftIsDirty = !sameValue(draftValues, filterValues({ ...filters, city }));
+
+  function editDraft(changes) {
+    const next = { ...edits };
+    const set = (group, value) => {
+      next[group] = { base: applied[group], value };
+    };
+    if ('city' in changes) set('city', { city: changes.city });
+    if ('category' in changes) set('category', { category: changes.category });
+    if ('minPrice' in changes || 'maxPrice' in changes) {
+      set('price', { minPrice: changes.minPrice ?? draft.minPrice, maxPrice: changes.maxPrice ?? draft.maxPrice });
+    }
+    if ('date' in changes) set('date', changes.date);
+    setEdits(next);
+  }
+
+  // The router applies URL changes as a transition. Changing the city in the same transition
+  // lets React render both together, so the page sends one request instead of two.
+  function updateWithCity(changes, nextCity) {
+    startTransition(() => {
+      updateParams(changes);
+      if (nextCity !== city) setCity(nextCity);
+    });
+  }
+
+  // Brings the top of the results back into view after filtering from further down the page.
+  function revealResults() {
+    const results = resultsRef.current;
+    if (results && results.getBoundingClientRect().top < 0) results.scrollIntoView({ block: 'start' });
+  }
+
+  function applyDraft() {
+    if (!draftIsValid) return;
+    const { city: nextCity, ...urlFilters } = draftValues;
+    updateWithCity(urlFilters, nextCity);
+    setEdits({});
+    setFiltersOpen(false);
+    revealResults();
+  }
+
+  function closeDrawer() {
+    setFiltersOpen(false);
+    setEdits({}); // Closing the drawer without applying discards the changes.
+  }
+
+  function clearFilters() {
+    updateWithCity(CLEARED_FILTERS, '');
+    setEdits({});
+  }
+
+  function clearEverything() {
+    clearTimeout(searchTimer.current);
+    setQueryInput('');
+    updateWithCity({ ...CLEARED_FILTERS, q: '' }, '');
+    setEdits({});
+  }
+
+  // ---- Results. One request per change of search text, filters or city; sorting and
+  // "Load more" work on the events already loaded (the API has no paging or sorting).
   const { data, error, isLoading, reload } = useAsync(
     () => eventService.searchEvents(toSearchParams(filters, city)),
-    [filters.q, filters.category, filters.date, filters.from, filters.to, filters.price, city],
+    [q, filters.category, filters.date, filters.from, filters.to, filters.minPrice, filters.maxPrice, city],
   );
-  const events = data ?? [];
+  const sorted = useMemo(() => (data ? sortEvents(data, sort) : []), [data, sort]);
+  const visible = sorted.slice(0, page * PAGE_SIZE);
+  const remaining = sorted.length - visible.length;
 
-  const activeChips = [
-    filters.q && { key: 'q', label: `“${filters.q}”` },
-    filters.category && { key: 'category', label: filters.category },
-    (filters.date || filters.from || filters.to) && { key: 'date', label: dateLabel(filters) },
-    filters.price && { key: 'price', label: findPriceRange(filters.price).label },
+  function loadMore() {
+    focusCardAt.current = visible.length;
+    updateParams({ page: String(page + 1) }, { keepPage: true, replace: true });
+  }
+
+  // After "Load more", move focus to the first new card so keyboard users continue from there.
+  useEffect(() => {
+    if (focusCardAt.current === null) return;
+    gridRef.current?.children[focusCardAt.current]?.focus();
+    focusCardAt.current = null;
+  }, [page]);
+
+  // ---- Active filters.
+  const dateLabel = dateFilterLabel(filters);
+  const priceLabel = priceFilterLabel(filters);
+  const chips = [
+    q && { key: 'q', label: `“${q}”` },
     city && { key: 'city', label: city },
+    filters.category && { key: 'category', label: filters.category },
+    dateLabel && { key: 'date', label: dateLabel },
+    priceLabel && { key: 'price', label: priceLabel },
   ].filter(Boolean);
 
   function removeChip(key) {
-    if (key === 'q') handleQueryChange('');
+    if (key === 'q') clearQuery();
     else if (key === 'city') setCity('');
-    else if (key === 'date') updateFilters({ date: '', from: '', to: '' });
-    else updateFilters({ [key]: '' });
+    else if (key === 'category') updateParams({ category: '' });
+    else if (key === 'date') updateParams({ date: '', from: '', to: '' });
+    else if (key === 'price') updateParams({ minPrice: '', maxPrice: '' });
   }
-  const panelFilterCount = activeChips.filter((chip) => chip.key !== 'q').length;
+  const filterCount = chips.filter((chip) => chip.key !== 'q').length;
+  const canClearFilters = filterCount > 0 || draftIsDirty;
+
+  let countText = 'Loading events…';
+  if (data) countText = pluralize(sorted.length, 'event');
+  else if (error) countText = '';
 
   let results;
   if (error) {
     results = <ErrorState title="We couldn’t load events" error={error} onRetry={reload} />;
-  } else if (isLoading && !data) {
-    results = <EventGrid events={[]} isLoading />;
-  } else if (events.length === 0) {
-    results = (
+  } else if (!data) {
+    results = <EventGrid layout="explore" events={[]} isLoading skeletonCount={6} />;
+  } else if (sorted.length === 0) {
+    results = q ? (
       <EmptyState
         icon={SearchX}
-        title="No events match your search"
+        title={`No results for “${q}”`}
         description={
-          activeChips.length > 0
-            ? 'Try a different search term, or remove some filters to see more events.'
-            : 'There are no upcoming events right now. Check back soon.'
+          filterCount > 0
+            ? 'Nothing matches this search with your filters. Try another word, or clear the filters.'
+            : 'Check the spelling, or search for a venue, city or category instead.'
         }
         action={
-          activeChips.length > 0 && (
-            <Button variant="secondary" onClick={clearAll}>
-              Clear all filters
+          <>
+            <Button variant="secondary" onClick={clearQuery}>
+              Clear search
             </Button>
-          )
+            {filterCount > 0 && <Button onClick={clearFilters}>Clear filters</Button>}
+          </>
         }
+      />
+    ) : filterCount > 0 ? (
+      <EmptyState
+        icon={CalendarX2}
+        title="No events match these filters"
+        description="Try another date, price or city, or clear the filters to see every upcoming event."
+        action={<Button onClick={clearFilters}>Clear filters</Button>}
+      />
+    ) : (
+      <EmptyState
+        icon={Ticket}
+        title="No upcoming events yet"
+        description="New events appear here as soon as they are published. Check back soon."
       />
     );
   } else {
-    results = <EventGrid events={events} />;
+    results = (
+      <>
+        <EventGrid layout="explore" events={visible} gridRef={gridRef} />
+        {sorted.length > PAGE_SIZE && (
+          <div className="mt-10 flex flex-col items-center gap-3">
+            <p className="text-sm text-muted">
+              Showing {visible.length} of {pluralize(sorted.length, 'event')}
+            </p>
+            <div className="h-1 w-48 overflow-hidden rounded-full bg-subtle" aria-hidden="true">
+              <div className="h-full rounded-full bg-ink" style={{ width: `${(visible.length / sorted.length) * 100}%` }} />
+            </div>
+            {remaining > 0 && (
+              <Button variant="secondary" size="lg" rounded="xl" className="mt-2" onClick={loadMore}>
+                Load {Math.min(remaining, PAGE_SIZE)} more
+              </Button>
+            )}
+          </div>
+        )}
+      </>
+    );
   }
 
   return (
-    <Container className="py-8 sm:py-10">
+    <Container className="pt-6 pb-16 sm:pt-10">
       <header>
         <h1 className="text-3xl font-bold tracking-tight sm:text-4xl">Explore events</h1>
-        <p className="mt-2 text-base text-muted">
-          Search upcoming events by name, venue, category or city.
+        <p className="mt-1.5 text-base text-muted sm:mt-2">Find your next unforgettable experience.</p>
+
+        <form role="search" onSubmit={submitQuery} className="mt-5 sm:mt-6">
+          <label htmlFor="explore-search" className="sr-only">
+            Search events
+          </label>
+          <div className="relative">
+            <Search aria-hidden="true" className="pointer-events-none absolute top-1/2 left-4 size-5 -translate-y-1/2 text-muted" />
+            <input
+              id="explore-search"
+              type="search"
+              enterKeyHint="search"
+              autoComplete="off"
+              value={queryInput}
+              onChange={(event) => handleQueryChange(event.target.value)}
+              placeholder="Search events, venues or cities"
+              maxLength={MAX_QUERY_LENGTH}
+              className={`h-12 w-full rounded-xl border border-line bg-white pl-12 text-base placeholder:text-neutral-400 transition-colors hover:border-neutral-400 focus:border-ink focus:ring-2 focus:ring-ink/10 focus:outline-none sm:h-13 [&::-webkit-search-cancel-button]:appearance-none ${queryInput ? 'pr-12' : 'pr-4'}`}
+            />
+            {queryInput && (
+              <button
+                type="button"
+                onClick={clearQuery}
+                aria-label="Clear search"
+                className="absolute top-1/2 right-2 flex size-9 -translate-y-1/2 items-center justify-center rounded-lg text-muted transition-colors hover:bg-subtle hover:text-ink focus-visible:outline-2 focus-visible:outline-ink"
+              >
+                <X aria-hidden="true" className="size-4" />
+              </button>
+            )}
+          </div>
+        </form>
+
+        <p className="mt-4 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm" aria-live="polite">
+          <MapPin aria-hidden="true" className="size-4 text-accent" />
+          <span className="font-semibold">
+            <span className="sr-only">Location: </span>
+            {city || 'All cities'}
+          </span>
+          {countText && (
+            <>
+              <span aria-hidden="true" className="text-neutral-300">
+                ·
+              </span>
+              <span className="text-muted">{countText}</span>
+            </>
+          )}
         </p>
       </header>
 
-      <form role="search" className="mt-6" onSubmit={(event) => event.preventDefault()}>
-        <label htmlFor="explore-search" className="sr-only">
-          Search events
-        </label>
-        <div className="relative">
-          <Search aria-hidden="true" className="pointer-events-none absolute top-1/2 left-4 size-5 -translate-y-1/2 text-muted" />
-          <input
-            id="explore-search"
-            type="search"
-            value={queryInput}
-            onChange={(event) => handleQueryChange(event.target.value)}
-            placeholder="Try “jazz”, “Bengaluru” or “workshop”"
-            maxLength={100}
-            className="h-13 w-full rounded-xl border border-line bg-white pr-4 pl-12 text-base placeholder:text-neutral-400 transition-colors hover:border-neutral-400 focus:border-ink focus:ring-2 focus:ring-ink/10 focus:outline-none"
-          />
-        </div>
-      </form>
-
-      <div className="mt-5">
-        <QuickFilters
-          filters={filters}
-          onChange={(changes) => updateFilters(changes)}
-          onOpenFilters={() => setFiltersOpen(true)}
-          activeCount={panelFilterCount}
-        />
+      <div className="mt-5 sm:mt-6">
+        <CategoryNav value={filters.category} onChange={(category) => updateParams({ category })} />
       </div>
 
-      <div className="mt-6 flex min-h-8 flex-wrap items-center gap-2" aria-live="polite">
-        <p className="mr-2 text-sm font-medium">
-          {isLoading && !data ? 'Loading events…' : pluralize(events.length, 'event')}
-          {city && <span className="font-normal text-muted"> in {city}</span>}
-        </p>
-        {activeChips.map((chip) => (
-          <RemovableChip key={chip.key} label={chip.label} onRemove={() => removeChip(chip.key)} />
-        ))}
-        {activeChips.length > 0 && (
-          <button type="button" onClick={clearAll} className="ml-1 text-sm font-medium text-muted underline-offset-4 hover:text-ink hover:underline">
-            Clear all
-          </button>
-        )}
+      <div className="mt-6 lg:mt-8 lg:grid lg:grid-cols-[17rem_minmax(0,1fr)] lg:items-start lg:gap-10">
+        <aside
+          aria-labelledby="explore-filters-heading"
+          className="hidden rounded-2xl border border-line bg-white lg:sticky lg:top-36 lg:flex lg:max-h-[calc(100dvh-10.5rem)] lg:flex-col"
+        >
+          <div className="flex items-center justify-between gap-3 border-b border-line px-5 py-4">
+            <h2 id="explore-filters-heading" className="text-base font-semibold">
+              Filters
+            </h2>
+            <button
+              type="button"
+              onClick={clearFilters}
+              disabled={!canClearFilters}
+              className="text-sm font-medium text-muted underline-offset-4 transition-colors hover:text-ink hover:underline disabled:cursor-default disabled:opacity-40 disabled:hover:no-underline"
+            >
+              Clear all
+            </button>
+          </div>
+          <div className="min-h-0 flex-1 overflow-y-auto px-5 py-5">
+            <EventFilters draft={draft} errors={draftErrors} onChange={editDraft} />
+          </div>
+          <div className="border-t border-line p-4">
+            <Button className="w-full" onClick={applyDraft} disabled={!draftIsDirty || !draftIsValid}>
+              Apply filters
+            </Button>
+          </div>
+        </aside>
+
+        <section ref={resultsRef} aria-labelledby="explore-results-heading" className="min-w-0 scroll-mt-36">
+          <h2 id="explore-results-heading" className="sr-only">
+            Events
+          </h2>
+          <div className="flex items-center gap-2 lg:justify-between">
+            <Button
+              variant="secondary"
+              size="toolbar"
+              rounded="xl"
+              className="lg:hidden"
+              onClick={() => setFiltersOpen(true)}
+              aria-haspopup="dialog"
+            >
+              <SlidersHorizontal aria-hidden="true" className="size-4" />
+              Filters
+              {filterCount > 0 && (
+                <span className="flex size-5 items-center justify-center rounded-full bg-accent text-[11px] font-semibold text-white">
+                  {filterCount}
+                  <span className="sr-only"> active</span>
+                </span>
+              )}
+            </Button>
+            {sort === DEFAULT_SORT && (
+              <p className="hidden text-sm text-muted lg:block">Recommended: {RECOMMENDED_RULE.toLowerCase()}</p>
+            )}
+            <SortSelect
+              value={sort}
+              onChange={(value) => updateParams({ sort: value === DEFAULT_SORT ? '' : value })}
+              className="flex-1 sm:ml-auto sm:flex-none"
+            />
+          </div>
+          {sort === DEFAULT_SORT && (
+            <p className="mt-2 text-xs text-muted lg:hidden">Recommended: {RECOMMENDED_RULE.toLowerCase()}.</p>
+          )}
+
+          <ActiveFilters chips={chips} onRemove={removeChip} onClearAll={clearEverything} className="mt-4" />
+
+          <div className={`mt-5 transition-opacity ${isLoading && data ? 'opacity-60' : ''}`} aria-busy={isLoading || undefined}>
+            {results}
+          </div>
+        </section>
       </div>
 
-      <div className={`mt-6 transition-opacity ${isLoading && data ? 'opacity-60' : ''}`}>{results}</div>
-
-      <Dialog open={filtersOpen} onClose={() => setFiltersOpen(false)} title="Filters" variant="sheet" size="md">
-        <EventFilters filters={filters} onChange={(changes) => updateFilters(changes)} />
+      <Dialog open={filtersOpen} onClose={closeDrawer} title="Filters" variant="sheet" size="md">
+        <EventFilters draft={draft} errors={draftErrors} onChange={editDraft} />
         <div className="sticky bottom-0 -mx-6 mt-6 -mb-6 flex gap-2 border-t border-line bg-white px-6 py-4">
-          <Button variant="secondary" className="flex-1" onClick={clearAll}>
+          <Button variant="secondary" className="flex-1" onClick={clearFilters} disabled={!canClearFilters}>
             Clear all
           </Button>
-          <Button className="flex-1" onClick={() => setFiltersOpen(false)}>
-            {isLoading ? 'Show results' : `Show ${pluralize(events.length, 'event')}`}
+          <Button className="flex-1" onClick={applyDraft} disabled={!draftIsValid}>
+            Apply filters
           </Button>
         </div>
       </Dialog>

@@ -17,7 +17,10 @@ All results below come from real runs. Nothing is skipped or marked as pending.
 
 ```bash
 cd backend
-npm test
+npm test          # API: Vitest + Supertest
+
+cd frontend
+npm test          # Explore filter and sort logic: Node's built-in test runner
 ```
 
 ## Summary
@@ -33,7 +36,7 @@ Latest full run: **5 test files, 65 tests, 65 passed, 0 failed, 0 skipped** (202
 | `tests/bookings.test.js` | Booking, booking history, cancellation | 16 | 16 | 0 |
 | **Total** | | **65** | **65** | **0** |
 
-The frontend has no automated test suite. It was verified with Oxlint, a production build and manual checks in a browser against the running API. Those results are in [Phase 4](#phase-4-frontend-verification) and [Phase 5](#phase-5-homepage-and-event-discovery-verification).
+Frontend: **1 test file, 26 tests, 26 passed, 0 failed** (`frontend/src/utils/exploreFilters.test.js`, Node's built-in test runner). These tests cover only the Explore page's filter and sort logic. The rest of the frontend was checked with Oxlint, a production build and manual checks in a browser against the running API. Those results are in [Phase 4](#phase-4-frontend-verification), [Phase 5](#phase-5-homepage-and-event-discovery-verification) and [Phase 6](#phase-6-explore-events-page).
 
 ### Red-green history
 
@@ -49,6 +52,8 @@ Each backend feature followed Red-Green-Refactor. The failing tests were written
 | Events green | 49 passed |
 | Bookings red | 15 failed, 1 passed (bookings file), then 16 failed after tightening one test |
 | Bookings green | 65 passed |
+| Explore logic red (frontend) | 20 failed, plus 1 suite of 6 tests that failed during setup |
+| Explore logic green (frontend) | 26 passed |
 
 ## Phase 1: API foundation (TDD record)
 
@@ -278,3 +283,64 @@ These checks found and fixed six problems:
 - The carousel dots and "View all" links were too small to tap.
 - The city name in the header was cut off at 360 px.
 
+## Phase 6: Explore events page
+
+Checked on 2026-12-11 against the running API with the same demo data: 18 upcoming events in 4 cities, 4 of them featured, and 0 bookings. No backend code changed in this phase.
+
+### Explore filter logic (TDD record)
+
+The URL parsing, API parameters, sorting, labels and draft validation live in `frontend/src/utils/exploreFilters.js`. They were written test-first, with Node's built-in test runner, so no dependency was added.
+
+1. **Tests first.** `exploreFilters.test.js` was written with 26 tests in 6 suites. The first run failed because the module did not exist (`ERR_MODULE_NOT_FOUND`).
+2. **Red.** A stub module was added that exports every function but throws "Not implemented". **20 tests failed.** The `toSearchParams` suite (6 tests) also failed, during setup, because its setup calls `readExploreState`.
+3. **Green.** After the implementation, **26 passed, 0 failed.**
+
+What the tests verify:
+
+| Area | Checks |
+| --- | --- |
+| Reading the URL | Defaults; valid values kept; search text trimmed and limited to 100 characters. An unknown category, preset, date, price, sort or page is dropped. Custom dates win over a preset. An end date before the start date and a maximum below the minimum are dropped. Prices are normalised |
+| API parameters | Only the 7 parameters the API supports are sent, and nothing when no filter is set. Rupees become paise. A single day becomes that whole local day. A preset becomes a range from now |
+| Sorting | Recommended (featured first, then soonest), date, price ascending and descending with ties broken by date. The input list is not changed |
+| Labels and drafts | Date and price chip labels. Converting dates between the URL and the filter panel. Draft validation (whole rupees, minimum ≤ maximum, end date ≥ start date) |
+
+### Build and static checks
+
+| Check | Result |
+| --- | --- |
+| `npm run lint` (Oxlint) | Exit code 0, no warnings or errors |
+| `npm test` (frontend) | 26/26 passed |
+| `npm run build` | Exit code 0. JS 468.89 kB (144.59 kB gzip), CSS 44.66 kB (8.89 kB gzip) |
+| Backend `npm test` | 65/65 passed (4.39 s) |
+
+### Flows checked in the browser
+
+Results were compared with direct calls to `GET /api/events/search` using the same parameters.
+
+| Flow | Result |
+| --- | --- |
+| Search by name | Typing "neon" updated the URL to `?q=neon` and showed 1 event, matching the API. A chip appeared and focus stayed in the search box |
+| Category tabs | Comedy showed 3 events, matching the API, with one request. The sidebar's category choice followed the tab |
+| City filter | Choosing Mumbai in the sidebar sent no request until **Apply filters**. After applying, Comedy in Mumbai showed 1 event, matching the API. The navbar city picker and the page header both showed Mumbai |
+| Applying several changes | City and category changed together sent one request (`?category=Music&city=Mumbai`) |
+| Date: single day | 17 Dec showed 2 events, matching the API for that local day. Chip: "Thu, 17 Dec" |
+| Date: range | 24–31 Dec showed 5 events, the same set as the API. An end date before the start date showed "The end date is before the start date." and disabled **Apply filters** |
+| Date: presets | This weekend (12–13 Dec) showed 0 events, and the API also returned 0. Next 7 days showed 6 events, the same set as the API |
+| Price | A minimum of 1,500 with a maximum of 500 showed an error and disabled **Apply filters**. The ₹1,500 – ₹3,000 shortcut sent `minPriceInPaise=150000&maxPriceInPaise=300000` and showed 2 events, matching the API |
+| Sorting | Price low to high matched the API's list sorted the same way. High to low started ₹3,499, ₹2,499, ₹1,999. Date: earliest first was in date order. Changing the sort sent no request |
+| Load more | "Showing 12 of 18 events", then **Load 6 more** showed all 18. Focus moved to the 13th card, and no request was sent |
+| Event details | Enter on a card opened `/events/<id>` with the matching title. Back restored the sort and all 18 loaded cards |
+| Clearing | The sidebar's **Clear all**, the chip row's **Clear all** and the empty state's **Clear filters** each reset the filters (and the city). The two **Clear all** buttons were checked to send one request |
+| Empty and error states | `q=zzqx` showed "No results for “zzqx”" with **Clear search**. A search plus a filter also offered **Clear filters**. Filters alone showed "No events match these filters". With the API stopped, the page showed "We couldn’t load events", and **Try again** loaded the events once the API was back |
+| Image fallback | A forced image error replaced the photo with the placeholder and category icon, keeping the event name as its label |
+| Mobile drawer (390 px) | Opens as a bottom sheet. Up to ₹500 plus Comedy, applied, showed 2 events (matching the API), a "2" badge on the Filters button and two chips. Closing the drawer without applying discarded the change |
+| Responsive layout | No horizontal overflow and no broken images at any width: 1440 px (sidebar, 3 columns), 1024 px (sidebar scrolls inside itself, 2 columns), 768 px (drawer, 2 columns), 390 px and 360 px (1 column). The longest sort label fits at 360 px |
+| Homepage | Unchanged: the same poster cards (no seats line), quick-filter chips and 4-column grid |
+| Browser console | No errors or warnings on a fresh load |
+
+These checks found and fixed four problems:
+
+- Applying or clearing filters while also changing the city sent two requests. The router applies URL changes as a transition, so the city change was rendered on its own first. Both updates now run in one transition.
+- On phones the sort label was cut off. At 360 px the search placeholder was cut off too.
+- At 768 px the sort control stretched across the whole toolbar.
+- Switching between "Pick a date" and "Date range" lost the date already chosen.

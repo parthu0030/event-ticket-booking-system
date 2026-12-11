@@ -1,19 +1,46 @@
+import { Ticket } from 'lucide-react';
 import { Link } from 'react-router';
-import { isPastEvent } from '../../utils/events.js';
+import { availabilityLabel, isPastEvent, isSellingFast, isSoldOut } from '../../utils/events.js';
 import { formatDayAndTime, formatPrice } from '../../utils/format.js';
 import EventImage from './EventImage.jsx';
 import EventStatusBadge from './EventStatusBadge.jsx';
 
-// Portrait card: photo on top, then date, name, venue, price and category.
-export default function EventCard({ event, className = '' }) {
+// `poster` (homepage): portrait card with date, name, venue, price and category.
+// `explore`: the same card plus seat availability, a landscape photo on phones (one card
+// per row) and a small lift on hover.
+const VARIANTS = {
+  poster: {
+    card: 'transition-colors hover:border-neutral-300',
+    image: 'aspect-[4/5]',
+    body: 'p-3 sm:p-4',
+  },
+  explore: {
+    card: 'transition duration-200 hover:border-neutral-300 hover:shadow-card motion-safe:hover:-translate-y-0.5',
+    image: 'aspect-[3/2] sm:aspect-[4/5]',
+    body: 'p-4',
+  },
+};
+
+function Availability({ event }) {
+  const urgent = !isPastEvent(event) && (isSoldOut(event) || isSellingFast(event));
+  return (
+    <p className={`mt-1.5 flex items-center gap-1.5 text-xs sm:text-sm ${urgent ? 'font-medium text-accent' : 'text-muted'}`}>
+      <Ticket aria-hidden="true" className="size-3.5 shrink-0" strokeWidth={1.75} />
+      {availabilityLabel(event)}
+    </p>
+  );
+}
+
+export default function EventCard({ event, variant = 'poster', className = '' }) {
   const ended = isPastEvent(event);
+  const styles = VARIANTS[variant];
 
   return (
     <Link
       to={`/events/${event.id}`}
-      className={`group flex flex-col overflow-hidden rounded-2xl border border-line bg-white transition-colors hover:border-neutral-300 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink ${className}`}
+      className={`group flex flex-col overflow-hidden rounded-2xl border border-line bg-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink ${styles.card} ${className}`}
     >
-      <div className="relative aspect-[4/5] overflow-hidden bg-subtle">
+      <div className={`relative overflow-hidden bg-subtle ${styles.image}`}>
         <EventImage
           src={event.imageUrl}
           alt={event.name}
@@ -24,7 +51,7 @@ export default function EventCard({ event, className = '' }) {
         <EventStatusBadge event={event} className="absolute top-3 left-3" />
       </div>
 
-      <div className="flex flex-1 flex-col p-3 sm:p-4">
+      <div className={`flex flex-1 flex-col ${styles.body}`}>
         <p className={`text-xs font-medium sm:text-sm ${ended ? 'text-muted' : 'text-accent'}`}>
           {formatDayAndTime(event.date)}
         </p>
@@ -32,6 +59,7 @@ export default function EventCard({ event, className = '' }) {
         <p className="mt-1 truncate text-xs text-muted sm:text-sm">
           {event.venue}, {event.city}
         </p>
+        {variant === 'explore' && <Availability event={event} />}
         <div className="mt-auto flex items-center justify-between gap-2 pt-2.5">
           <p className="shrink-0 text-sm font-medium text-ink">{formatPrice(event.priceInPaise)}</p>
           <p className="min-w-0 truncate rounded-full bg-subtle px-2 py-0.5 text-[11px] font-medium text-muted sm:text-xs">

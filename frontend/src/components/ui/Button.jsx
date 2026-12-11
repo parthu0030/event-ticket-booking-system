@@ -17,6 +17,7 @@ const SIZES = {
   lg: 'h-12 px-6 text-base',
   xl: 'h-13 px-8 text-base',
   nav: 'h-10 px-4 text-sm',
+  toolbar: 'h-11 px-4 text-sm',
   icon: 'size-10',
 };
 
