@@ -20,6 +20,8 @@ Environment: macOS, Node 25.2.1, npm 11.6.2, SQLite through Prisma 7.10.1.
 | Production build | Succeeds, with no warnings |
 | Dependency audit | 0 known vulnerabilities in either app |
 | Console | No React warnings or errors on any page |
+| Fresh clone | A clean `git clone` of the commit installs with `npm ci`, migrates a new database, passes every test, lints and builds |
+| GitHub | Public repository created and pushed; contents, README and diagrams checked on GitHub (section 13) |
 
 ## 1. Backend audit
 
@@ -163,6 +165,22 @@ There are no component or end-to-end browser tests. The UI was checked by hand (
 | Backend lint | None configured | — | Issue 4 |
 | Database migration check | `npm run db:status`, `prisma validate`, `prisma migrate diff` | 0 | Section 1 |
 
+### Fresh clone
+
+To check that the repository works on its own, commit `b404bd1` was cloned into an empty folder and set up from scratch, following the README:
+
+| Step | Command | Exit | Result |
+| --- | --- | --- | --- |
+| Clone | `git clone` | 0 | 224 files |
+| Backend install | `npm ci` | 0 | 337 packages |
+| Backend environment | `.env` copied from `.env.example`, with a newly generated `JWT_SECRET` | — | — |
+| Database | `npm run db:deploy` | 0 | "All migrations have been successfully applied" |
+| Backend tests | `npm test` | 0 | 180 passed |
+| Frontend install | `npm ci` | 0 | — |
+| Frontend tests | `npm test` | 0 | 119 passed |
+| Frontend lint | `npm run lint` | 0 | — |
+| Frontend build | `npm run build` | 0 | Same bundle sizes as above |
+
 ## 9. Console warnings
 
 None from React, React Router or Vite on any page checked. The console showed only Vite's connection messages and React's suggestion to install DevTools. The two "Failed to load resource: 404" lines on the unknown-event page are expected (issue 13).
@@ -212,4 +230,22 @@ These are stated in the [README](../README.md#known-limitations):
 
 ## 13. GitHub repository status
 
-At the time of writing: the local repository is on `main` with 9 commits, all of them carrying the AI co-author trailer. It has no remote. The GitHub CLI is installed and signed in. No repository named `event-ticket-booking-system` exists on that account yet. Creating it and pushing waits for the author's approval.
+Before creating anything, these were checked: Git was already set up on `main` with 9 commits; there was no remote; the GitHub CLI (2.76.1) was signed in with `repo` scope; and no repository named `event-ticket-booking-system` existed on the account. After the author approved, the repository was created new for this assessment and `main` was pushed. No older repository was reused, and the commit history was kept as it was, with no rewriting.
+
+| Check | Result |
+| --- | --- |
+| URL | <https://github.com/parthu0030/event-ticket-booking-system> |
+| Visibility | Public |
+| Created | 2026-12-11 15:18 UTC |
+| Description and topics | The description and all 11 topics are set (`event-ticket-booking`, `react`, `nodejs`, `express`, `javascript`, `prisma`, `sqlite`, `jwt`, `test-driven-development`, `fullstack`, `incubyte-tdd-kata`) |
+| Branches | `main` only. The unmerged rate-limiting branch was not pushed |
+| Pushed commit | `origin/main` matched local `b404bd1` after the first push, with 10 commits on GitHub |
+| Commit author | The GitHub no-reply address. Every commit carries `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>` |
+| Files | The file list on GitHub is identical to the 224 tracked files. No `.env`, database, `node_modules`, `dist`, `coverage` or `.DS_Store` |
+| `.env.example` files | Present in `backend/` and `frontend/` |
+| Prisma migrations and tests | Present |
+| README | Renders with all 14 sections, 7 tables and 11 images (the homepage image and 10 screenshots), none broken. Both Mermaid diagrams (architecture and ER) draw correctly |
+| Docs | The 4 Mermaid diagrams in `architecture.md` and the ER diagram in `database-design.md` draw correctly. All relative links were checked locally (0 broken) |
+| AI history | `prompts/` holds the two redacted exports and their prompt extracts. The main export ends during Prompt 12 (issue 17) |
+
+This section was then committed and pushed as a follow-up commit.

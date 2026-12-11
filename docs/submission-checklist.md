@@ -14,7 +14,7 @@ Each assessment requirement, its status, and how it was checked. The checks ran 
 | Documentation and screenshots | ✅ |
 | AI conversation history | ⚠️ Exported and redacted, but it ends part-way through Prompt 12 |
 | "My AI Usage" | ⚠️ Three short parts must be written or confirmed by the author |
-| GitHub | ⚠️ No remote yet; nothing has been pushed |
+| GitHub | ✅ Public repository created and pushed: <https://github.com/parthu0030/event-ticket-booking-system> |
 
 ## Backend
 
@@ -95,7 +95,7 @@ Each business rule is mapped to its tests in [test-report.md](test-report.md#key
 | AI co-author attribution | ✅ | All 9 commits end with `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>` |
 | History preserved | ✅ | No rebase, amend or date change |
 | Prompt 12 and 13 changes committed | ✅ | Committed together in one commit on top of the existing history, with the AI co-author trailer |
-| Public GitHub repository | ❌ | The repository has no remote and nothing has been pushed. This needs the author's decision |
+| Public GitHub repository | ✅ | <https://github.com/parthu0030/event-ticket-booking-system>, created new for this assessment and pushed with the author's approval. The README, screenshots and diagrams were checked on GitHub ([final-quality-audit.md](final-quality-audit.md#13-github-repository-status)) |
 | Large files | ✅ | The largest file is the main export, at 24.6 MB. That is under GitHub's 50 MB warning and 100 MB limit |
 
 ## Not built
@@ -113,5 +113,4 @@ These are stated in the README and are not hidden:
 
 1. Write the three ✍️ parts of "My AI Usage" in the README.
 2. Optionally, export the main session again after the final prompt ends, redact it the same way, and replace `prompts/01-gather-main-session.zip`.
-3. Create the GitHub repository, add it as `origin`, and push `main` (needs the author's approval).
-4. Check that the README renders on GitHub, including the Mermaid diagrams and screenshots.
+3. Commit and push those changes to the GitHub repository.
