@@ -48,6 +48,7 @@ Upserts 19 fictional events whose codes start with `DEMO-` (4 are featured, and 
 | `npm start` | Start without watching |
 | `npm test` | Run all tests once |
 | `npm run test:watch` | Run tests in watch mode |
+| `npm run test:coverage` | Run all tests once with a V8 coverage report (`coverage/`, git-ignored) |
 | `npm run db:generate` | Regenerate the Prisma client (also runs on `npm install`) |
 | `npm run db:deploy` | Apply committed migrations |
 | `npm run db:migrate` | Create and apply a new migration in development |
@@ -71,7 +72,7 @@ Upserts 19 fictional events whose codes start with `DEMO-` (4 are featured, and 
 | `COOKIE_SAME_SITE` | No | `lax` | SameSite policy of the session cookie: `lax`, `strict` or `none`. `none` is only for a frontend on a different site and makes the cookie HTTPS-only |
 | `ADMIN_NAME` | Script only | `Gather Admin` | Name for a new admin (`db:create-admin`) |
 | `ADMIN_EMAIL` | Script only | none | Email of the admin to create or promote |
-| `ADMIN_PASSWORD` | Script only | none | Password for a new admin, minimum 8 characters |
+| `ADMIN_PASSWORD` | Script only | none | Password for a new admin. Same rules as registration: 8–72 characters and at most 72 bytes in UTF-8 |
 
 Variables already set in the shell (or by Vitest) take precedence over `.env`, which is loaded with Node's built-in `process.loadEnvFile`. No `dotenv` dependency is needed.
 
@@ -195,13 +196,14 @@ See [docs/DATABASE_DESIGN.md](../docs/DATABASE_DESIGN.md) for the schema.
 ## Testing
 
 - Vitest + Supertest exercise the Express app in-process, with no running server needed.
-- Tests use their own database (`prisma/test.db`). The Vitest global setup deletes it and applies all migrations before each run, so development data is never touched.
-- Each test starts from empty tables (`tests/setup/resetDatabase.js`), and records are created with the helpers in `tests/helpers/factories.js`.
+- Tests use their own database (`prisma/test.db`). The Vitest global setup deletes it and applies all migrations before each run, and deletes it again afterwards, so no test data is left on disk and development data is never touched.
+- `tests/setup/resetDatabase.js` first checks that the configured database is `prisma/test.db` and stops the whole run otherwise. Then each test starts from empty tables. Records are created with the helpers in `tests/helpers/factories.js`.
 - Test files run sequentially because they share one SQLite file.
-- 107 tests in 8 files. The red-green history is in [docs/TEST_REPORT.md](../docs/TEST_REPORT.md).
+- 173 tests in 11 files. The red-green history is in [docs/TEST_REPORT.md](../docs/TEST_REPORT.md), and the Prompt 10 audit in [docs/tdd-evidence.md](../docs/tdd-evidence.md).
 
 ```bash
 npm test
+npm run test:coverage   # same run, plus line, branch and function coverage
 ```
 
 ## Dependency notes

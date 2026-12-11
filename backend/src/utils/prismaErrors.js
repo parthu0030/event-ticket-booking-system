@@ -9,3 +9,6 @@ export const isUniqueConstraintError = (error) => hasCode(error, 'P2002');
 
 // A foreign key constraint was violated (e.g. deleting an event that has bookings).
 export const isForeignKeyError = (error) => hasCode(error, 'P2003');
+
+// The record an update or delete targets does not exist (e.g. it was deleted meanwhile).
+export const isRecordNotFoundError = (error) => hasCode(error, 'P2025');

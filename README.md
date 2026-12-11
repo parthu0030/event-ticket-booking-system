@@ -151,6 +151,7 @@ This adds 19 **fictional** events (every code starts with `DEMO-`), with dates r
 | `backend/` | `npm start` | Start the API |
 | `backend/` | `npm test` | Run the Vitest + Supertest suite against a separate test database |
 | `backend/` | `npm run test:watch` | Run the tests in watch mode |
+| `backend/` | `npm run test:coverage` | Run the tests with a coverage report |
 | `backend/` | `npm run db:deploy` | Apply committed migrations |
 | `backend/` | `npm run db:migrate` | Create and apply a new migration after a schema change |
 | `backend/` | `npm run db:status` | Show migration status |
@@ -161,7 +162,7 @@ This adds 19 **fictional** events (every code starts with `DEMO-`), with dates r
 | `frontend/` | `npm run build` | Create a production build in `frontend/dist` |
 | `frontend/` | `npm run preview` | Serve the production build locally |
 | `frontend/` | `npm run lint` | Lint the frontend with Oxlint |
-| `frontend/` | `npm test` | Run the unit tests for the Explore and My bookings filter and sort logic, the cancellation rule and the post-login redirect |
+| `frontend/` | `npm test` | Run the unit tests for the Explore, My bookings and admin logic, the registration rules, the cancellation rule and the post-login redirect |
 
 ## Environment variables
 
@@ -178,7 +179,7 @@ Real `.env` files are git-ignored. Only the `.env.example` templates are committ
 | `backend/.env` | `COOKIE_SAME_SITE` | SameSite policy of the session cookie: `lax` (default), `strict` or `none`. Use `none` only when the frontend and API are on different sites; the cookie is then HTTPS-only |
 | `backend/.env` | `ADMIN_NAME` | Used only by `npm run db:create-admin` (default `Gather Admin`) |
 | `backend/.env` | `ADMIN_EMAIL` | Used only by `npm run db:create-admin` |
-| `backend/.env` | `ADMIN_PASSWORD` | Used only by `npm run db:create-admin`, at least 8 characters |
+| `backend/.env` | `ADMIN_PASSWORD` | Used only by `npm run db:create-admin`. Same rules as registration: 8–72 characters and at most 72 bytes |
 | `frontend/.env` | `VITE_API_URL` | Base URL of the API (default `http://localhost:4000/api`) |
 
 ## Documentation

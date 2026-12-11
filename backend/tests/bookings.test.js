@@ -113,6 +113,160 @@ describe('POST /api/events/:id/book', () => {
   });
 });
 
+describe('booking rules and stored records', () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it('stores a CONFIRMED booking for the signed-in user, whatever userId the request sends', async () => {
+    const { token, user } = await createUser();
+    const { user: someoneElse } = await createUser();
+    const event = await createEvent({ priceInPaise: 120000, totalSeats: 10 });
+    const before = Date.now();
+
+    const response = await request(app)
+      .post(`/api/events/${event.id}/book`)
+      .set(authHeader(token))
+      .send({ quantity: 1, userId: someoneElse.id, totalPriceInPaise: 1 });
+
+    expect(response.status).toBe(201);
+    const stored = await prisma.booking.findUnique({ where: { id: response.body.data.id } });
+    expect(stored).toMatchObject({
+      userId: user.id,
+      eventId: event.id,
+      quantity: 1,
+      unitPriceInPaise: 120000,
+      totalPriceInPaise: 120000,
+      status: 'CONFIRMED',
+      cancelledAt: null,
+    });
+    expect(stored.createdAt.getTime()).toBeGreaterThanOrEqual(before);
+    expect(stored.createdAt.getTime()).toBeLessThanOrEqual(Date.now());
+    expect(await prisma.booking.count({ where: { userId: someoneElse.id } })).toBe(0);
+    expect(await seatsLeft(event.id)).toBe(9);
+  });
+
+  it('lets a customer book exactly the seats that are left, then reports the event sold out', async () => {
+    const { token } = await createUser();
+    const { token: lateToken } = await createUser();
+    const event = await createEvent({ totalSeats: 4 });
+
+    const lastSeats = await book(token, event.id, 4);
+    const tooLate = await book(lateToken, event.id, 1);
+
+    expect(lastSeats.status).toBe(201);
+    expect(tooLate.status).toBe(409);
+    expect(tooLate.body.message).toBe('This event is sold out');
+    expect(await seatsLeft(event.id)).toBe(0);
+    await expectSeatsAccountedFor(event.id);
+  });
+
+  it.each([
+    [0, 'Book at least 1 ticket'],
+    [-2, 'Book at least 1 ticket'],
+    [1.5, 'Quantity must be a whole number'],
+    [11, 'You can book up to 10 tickets at a time'],
+    ['2', 'Quantity must be a number'],
+  ])('rejects a quantity of %j with "%s" and books nothing', async (quantity, message) => {
+    const { token } = await createUser();
+    const event = await createEvent({ totalSeats: 20 });
+
+    const response = await book(token, event.id, quantity);
+
+    expect(response.status).toBe(400);
+    expect(response.body.errors).toContainEqual({ field: 'quantity', message });
+    expect(await prisma.booking.count()).toBe(0);
+    expect(await seatsLeft(event.id)).toBe(20);
+  });
+
+  it('gives the seats back if saving the booking fails', async () => {
+    const { token } = await createUser();
+    const event = await createEvent({ totalSeats: 20 });
+    replaceInTransaction('booking', 'create', () => async () => {
+      throw new Error('Simulated failure while saving the booking');
+    });
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+
+    const response = await book(token, event.id, 3);
+
+    expect(response.status).toBe(500);
+    expect(response.body).toEqual({ success: false, message: 'Internal server error' });
+    vi.restoreAllMocks();
+    expect(await seatsLeft(event.id)).toBe(20);
+    expect(await prisma.booking.count()).toBe(0);
+  });
+});
+
+describe('concurrent bookings', () => {
+  it('lets only one of two 4-ticket bookings through when 5 seats are left', async () => {
+    const event = await createEvent({ totalSeats: 5 });
+    const [first, second] = await Promise.all([createUser(), createUser()]);
+
+    const responses = await Promise.all([
+      book(first.token, event.id, 4),
+      book(second.token, event.id, 4),
+    ]);
+
+    expect(responses.map((response) => response.status).sort()).toEqual([201, 409]);
+    const refused = responses.find((response) => response.status === 409);
+    expect(refused.body.message).toBe('Only 1 seat is available');
+    expect(await seatsLeft(event.id)).toBe(1);
+    const bookings = await prisma.booking.findMany({ where: { eventId: event.id } });
+    expect(bookings).toHaveLength(1);
+    expect(bookings[0]).toMatchObject({ quantity: 4, status: 'CONFIRMED' });
+    await expectSeatsAccountedFor(event.id);
+  });
+
+  it('keeps every seat accounted for when bookings and a cancellation arrive together', async () => {
+    const event = await createEvent({ totalSeats: 10 });
+    const [holder, ...buyers] = await Promise.all(Array.from({ length: 4 }, () => createUser()));
+    const { body } = await book(holder.token, event.id, 3);
+
+    const responses = await Promise.all([
+      cancel(holder.token, body.data.id),
+      book(buyers[0].token, event.id, 4),
+      book(buyers[1].token, event.id, 5),
+      book(buyers[2].token, event.id, 2),
+    ]);
+
+    expect(responses[0].status).toBe(200);
+    for (const response of responses.slice(1)) {
+      expect([201, 409]).toContain(response.status);
+    }
+    const booked = responses.slice(1).filter((response) => response.status === 201);
+    expect(await prisma.booking.count({ where: { status: 'CONFIRMED' } })).toBe(booked.length);
+    await expectSeatsAccountedFor(event.id);
+  });
+});
+
+describe('cancellation guard against stale reads', () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  // SQLite runs these transactions one at a time, so two real requests can never both see
+  // CONFIRMED. This replays the race a database with concurrent transactions would allow:
+  // the booking was read as CONFIRMED, but another request cancelled it before the update.
+  it('does not restore the seats twice when the booking was cancelled after it was read', async () => {
+    const { token } = await createUser();
+    const event = await createEvent({ totalSeats: 20 });
+    const { body } = await book(token, event.id, 4);
+    await cancel(token, body.data.id);
+    replaceInTransaction('booking', 'findFirst', (findFirst) => async (args) => ({
+      ...(await findFirst(args)),
+      status: 'CONFIRMED',
+    }));
+
+    const response = await cancel(token, body.data.id);
+
+    expect(response.status).toBe(409);
+    expect(response.body.message).toBe('This booking is already cancelled');
+    vi.restoreAllMocks();
+    expect(await seatsLeft(event.id)).toBe(20);
+    await expectSeatsAccountedFor(event.id);
+  });
+});
+
 describe('GET /api/bookings/me', () => {
   it("returns only the signed-in user's bookings, newest first, with event details", async () => {
     const { token } = await createUser();
@@ -335,10 +489,9 @@ describe('cancellation rules and seat restoration', () => {
       const { body } = await book(token, event.id, 4);
 
       // Run the real transaction, but make the seat update inside it fail.
-      const realTransaction = prisma.$transaction.bind(prisma);
-      vi.spyOn(prisma, '$transaction').mockImplementation((work, options) =>
-        realTransaction((tx) => work(failingSeatUpdates(tx)), options),
-      );
+      replaceInTransaction('event', 'update', () => async () => {
+        throw new Error('Simulated failure while restoring seats');
+      });
       vi.spyOn(console, 'error').mockImplementation(() => {});
 
       const response = await cancel(token, body.data.id);
@@ -380,23 +533,40 @@ describe('booking history', () => {
   });
 });
 
-// Wraps a transaction client so that event.update throws, as if the database failed mid-way.
-function failingSeatUpdates(tx) {
+// Runs every booking transaction for real, but swaps one query inside it for a stand-in,
+// e.g. to make a write fail mid-way or to replay a read that happened before another commit.
+// `replacement` receives the real query and returns the function to use instead.
+function replaceInTransaction(model, method, replacement) {
+  const realTransaction = prisma.$transaction.bind(prisma);
+  vi.spyOn(prisma, '$transaction').mockImplementation((work, options) =>
+    realTransaction((tx) => work(withReplacedQuery(tx, model, method, replacement)), options),
+  );
+}
+
+function withReplacedQuery(tx, model, method, replacement) {
   return new Proxy(tx, {
     get(target, property) {
       const value = Reflect.get(target, property);
-      if (property !== 'event') return value;
+      if (property !== model) return value;
       return new Proxy(value, {
-        get(delegate, method) {
-          if (method === 'update') {
-            return async () => {
-              throw new Error('Simulated failure while restoring seats');
-            };
-          }
-          const member = Reflect.get(delegate, method);
+        get(delegate, name) {
+          const member = Reflect.get(delegate, name);
+          if (name === method) return replacement(member.bind(delegate));
           return typeof member === 'function' ? member.bind(delegate) : member;
         },
       });
     },
   });
+}
+
+// Every seat is either still available or held by a CONFIRMED booking; none is lost or
+// counted twice. Only meaningful for events created with every seat available.
+async function expectSeatsAccountedFor(eventId) {
+  const event = await prisma.event.findUnique({ where: { id: eventId } });
+  const held = await prisma.booking.aggregate({
+    where: { eventId, status: 'CONFIRMED' },
+    _sum: { quantity: true },
+  });
+  expect(event.availableSeats).toBeGreaterThanOrEqual(0);
+  expect(event.availableSeats + (held._sum.quantity ?? 0)).toBe(event.totalSeats);
 }

@@ -1,5 +1,5 @@
 import request from 'supertest';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import app from '../src/app.js';
 import { prisma } from '../src/config/database.js';
 import {
@@ -32,6 +32,34 @@ describe('GET /api/events', () => {
     const response = await request(app).get('/api/events?includePast=true');
 
     expect(names(response)).toEqual(['Finished', 'Upcoming']);
+  });
+
+  // Booking, cancellation and event creation all treat an event as past once its start
+  // time is reached, so the listings must not offer it at that same instant.
+  describe('at the exact moment an event starts', () => {
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+
+    it('stops listing it, matching the rule that closes its bookings', async () => {
+      const startsAt = daysFromNow(2);
+      const event = await createEvent({ name: 'Starting Now', date: startsAt.toISOString() });
+      vi.useFakeTimers({ toFake: ['Date'] });
+      vi.setSystemTime(startsAt);
+      const { token } = await createUser(); // signed at the frozen time so it has not expired
+
+      const listed = await request(app).get('/api/events');
+      const searched = await request(app).get('/api/events/search?q=starting');
+      const booking = await request(app)
+        .post(`/api/events/${event.id}/book`)
+        .set(authHeader(token))
+        .send({ quantity: 1 });
+
+      expect(booking.status).toBe(400);
+      expect(booking.body.message).toBe('Bookings are closed for past events');
+      expect(names(listed)).toEqual([]);
+      expect(names(searched)).toEqual([]);
+    });
   });
 });
 
@@ -128,6 +156,45 @@ describe('GET /api/events/search', () => {
 
     expect(badCategory.status).toBe(400);
     expect(badRange.status).toBe(400);
+  });
+
+  it('also matches the search text against the city', async () => {
+    expect(names(await request(app).get('/api/events/search?q=bengaluru'))).toEqual(['Laugh Riot']);
+  });
+
+  // SQL LIKE treats % and _ as wildcards; a search box must not.
+  it('treats % and _ in the search text as ordinary characters', async () => {
+    await createEvent({ name: '50% Off Comedy', category: 'Comedy', date: daysFromNow(4).toISOString() });
+
+    expect(names(await request(app).get('/api/events/search').query({ q: '%' }))).toEqual([
+      '50% Off Comedy',
+    ]);
+    expect(names(await request(app).get('/api/events/search').query({ q: '_' }))).toEqual([]);
+  });
+
+  it('includes events priced exactly at the minimum and maximum', async () => {
+    const response = await request(app)
+      .get('/api/events/search')
+      .query({ minPriceInPaise: 49900, maxPriceInPaise: 79900 });
+
+    expect(names(response)).toEqual(['Indie Night', 'Laugh Riot']);
+  });
+
+  it('includes an event that starts exactly at the start or end of the date range', async () => {
+    const date = daysFromNow(30).toISOString();
+    await createEvent({ name: 'Boundary Gig', date });
+
+    const response = await request(app).get('/api/events/search').query({ from: date, to: date });
+
+    expect(names(response)).toEqual(['Boundary Gig']);
+  });
+
+  it('rejects an inverted price range', async () => {
+    const response = await request(app)
+      .get('/api/events/search')
+      .query({ minPriceInPaise: 100000, maxPriceInPaise: 50000 });
+
+    expect(response.status).toBe(400);
   });
 });
 
@@ -617,6 +684,36 @@ describe('event update rules', () => {
     expect(response.body.message).toBe('An event with this code already exists');
     expect(await prisma.event.findUnique({ where: { id: event.id } })).toEqual(event);
     expect(await prisma.event.findUnique({ where: { id: taken.id } })).toEqual(taken);
+  });
+});
+
+describe('when an event is deleted while an admin request is in flight', () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  // Replays the race deterministically: the event was already deleted, but a lookup made
+  // before the write still returns it, as if the delete committed just after it. (Adding
+  // seats writes first and looks the event up afterwards, so it has no such window.)
+  async function eventDeletedAfterLookup() {
+    const event = await createEvent();
+    await prisma.event.delete({ where: { id: event.id } });
+    vi.spyOn(prisma.event, 'findUnique').mockResolvedValueOnce(event);
+    return event;
+  }
+
+  it.each([
+    ['an update', (id, token) => request(app).put(`/api/events/${id}`).set(authHeader(token)).send({ name: 'Renamed' })],
+    ['a delete', (id, token) => request(app).delete(`/api/events/${id}`).set(authHeader(token))],
+  ])('answers %s with 404, not a server error', async (_case, send) => {
+    const { token } = await createAdmin();
+    const event = await eventDeletedAfterLookup();
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+
+    const response = await send(event.id, token);
+
+    expect(response.status).toBe(404);
+    expect(response.body).toEqual({ success: false, message: 'Event not found' });
   });
 });
 

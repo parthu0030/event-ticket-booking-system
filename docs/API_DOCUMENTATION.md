@@ -153,7 +153,7 @@ Creates a `USER` (customer) account and signs it in: the response sets the sessi
 | --- | --- | --- |
 | `name` | string | Required, 2–80 characters after trimming |
 | `email` | string | Required, valid email, stored lower-case, must be unique |
-| `password` | string | Required, 8–72 characters (bcrypt uses at most 72 bytes) |
+| `password` | string | Required, 8–72 characters and at most 72 bytes in UTF-8. bcrypt ignores anything after byte 72, so a longer password is refused: `Password is too long: accented letters and symbols count as more than one character` (for example, 40 × `€` is 40 characters but 120 bytes) |
 
 Any other field, including `role`, is ignored.
 
@@ -256,7 +256,7 @@ Set-Cookie: gather_session=; Path=/api; Expires=Thu, 01 Jan 1970 00:00:00 GMT; H
 
 ### `GET /api/events`
 
-Lists events, soonest first. By default only upcoming events (date now or later) are returned.
+Lists events, soonest first. By default only upcoming events are returned: an event counts as past from the moment it starts, the same rule booking and cancellation use.
 
 | Query | Values | Default |
 | --- | --- | --- |
@@ -270,13 +270,13 @@ Searches **upcoming** events, soonest first. Every parameter is optional, empty 
 
 | Query | Type | Matches |
 | --- | --- | --- |
-| `q` | string, up to 100 characters | Text contained in the name, venue, category or city (case-insensitive for ASCII letters) |
+| `q` | string, up to 100 characters | Text contained in the name, venue, category or city (case-insensitive for ASCII letters). Every character is literal: `%` and `_` match only themselves |
 | `category` | one of the [categories](#categories) | Exact category |
 | `city` | string, up to 60 characters | Exact city |
-| `from` | date or date-time | Events on or after this moment |
-| `to` | date or date-time | Events on or before this moment. Must not be before `from` |
-| `minPriceInPaise` | integer ≥ 0 | Price at least this amount |
-| `maxPriceInPaise` | integer ≥ 0 | Price at most this amount. Must not be below `minPriceInPaise` |
+| `from` | date or date-time | Events starting at or after this moment (inclusive) |
+| `to` | date or date-time | Events starting at or before this moment (inclusive). Must not be before `from` |
+| `minPriceInPaise` | integer ≥ 0 | Price at least this amount (inclusive) |
+| `maxPriceInPaise` | integer ≥ 0 | Price at most this amount (inclusive). Must not be below `minPriceInPaise` |
 
 Example:
 
@@ -418,7 +418,7 @@ Request:
 | Status | `message` |
 | --- | --- |
 | 400 | `Validation failed`. An empty body gives `Provide at least one field to update` |
-| 404 | `Event not found` |
+| 404 | `Event not found`, including when another request deletes the event at the same moment |
 | 409 | `An event with this code already exists` |
 
 ### `DELETE /api/events/:id`
@@ -433,7 +433,7 @@ Deletes an event that has **no bookings** (confirmed or cancelled). Events with 
 
 | Status | `message` |
 | --- | --- |
-| 404 | `Event not found` |
+| 404 | `Event not found`, including when another request deletes the event at the same moment |
 | 409 | `This event has bookings and cannot be deleted` |
 
 ### `POST /api/events/:id/add-seats`

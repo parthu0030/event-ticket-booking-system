@@ -86,6 +86,14 @@ describe('POST /api/auth/register', () => {
     ['an invalid email', { email: 'asha.example.com' }, 'email', 'Enter a valid email address'],
     ['a missing password', { password: undefined }, 'password', 'Password is required'],
     ['a password under 8 characters', { password: 'short12' }, 'password', 'Password must be at least 8 characters'],
+    // 40 characters but 120 UTF-8 bytes. bcrypt ignores everything after byte 72, so
+    // accepting it would let a different password with the same first 72 bytes sign in.
+    [
+      'a password over 72 bytes',
+      { password: '€'.repeat(40) },
+      'password',
+      'Password is too long: accented letters and symbols count as more than one character',
+    ],
   ])('rejects %s without creating an account', async (_case, change, field, message) => {
     const response = await register({ ...newUser, ...change });
 

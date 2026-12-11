@@ -20,6 +20,10 @@ export function validateRegistration({ name, email, password, confirmPassword })
   if (!password) errors.password = 'Password is required';
   else if (password.length < 8) errors.password = 'Password must be at least 8 characters';
   else if (password.length > 72) errors.password = 'Password must be at most 72 characters';
+  // bcrypt only uses the first 72 bytes; "€" alone is 3 bytes in UTF-8.
+  else if (new TextEncoder().encode(password).length > 72) {
+    errors.password = 'Password is too long: accented letters and symbols count as more than one character';
+  }
 
   if (!confirmPassword) errors.confirmPassword = 'Confirm your password';
   else if (confirmPassword !== password) errors.confirmPassword = 'Passwords do not match';

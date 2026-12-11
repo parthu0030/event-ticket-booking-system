@@ -11,39 +11,44 @@ All results below come from real runs. Nothing is skipped or marked as pending.
 | Node.js / npm | 25.2.1 / 11.6.2 |
 | Test runner | Vitest 4.1.12 |
 | HTTP testing | Supertest 7.3.2 |
-| Database | SQLite test database `backend/prisma/test.db`, recreated from migrations before every run |
+| Coverage | @vitest/coverage-v8 4.1.12 |
+| Database | SQLite test database `backend/prisma/test.db`, recreated from migrations before every run and deleted after it. The run stops if any other database is configured |
 
 ## How to run
 
 ```bash
 cd backend
-npm test          # API: Vitest + Supertest
+npm test                # API: Vitest + Supertest
+npm run test:coverage   # the same run with line, branch and function coverage
 
 cd frontend
-npm test          # Explore, My bookings and admin logic, cancellation rule, post-login redirect: Node's built-in test runner
+npm test          # Explore, My bookings and admin logic, registration rules, cancellation rule, post-login redirect: Node's built-in test runner
 ```
 
 ## Summary
 
-Latest full run: **8 test files, 140 tests, 140 passed, 0 failed, 0 skipped** (2026-12-11, 6.73 s).
+Latest full run: **11 test files, 173 tests, 173 passed, 0 failed, 0 skipped** (2026-12-11, 8.07 s). Coverage: 94.48 % of statements, 91.40 % of branches, 93.90 % of functions, 94.73 % of lines ([details](tdd-evidence.md#8-commands-and-results-after-the-audit)).
 
 | Test file | Feature | Tests | Passed | Failed |
 | --- | --- | --- | --- | --- |
 | `tests/app.test.js` | API conventions | 5 | 5 | 0 |
 | `tests/health.test.js` | Health endpoint | 2 | 2 | 0 |
-| `tests/auth.test.js` | Registration, login, current user, logging | 19 | 19 | 0 |
+| `tests/auth.test.js` | Registration (including the 72-byte password limit), login, current user, logging | 20 | 20 | 0 |
 | `tests/authorization.test.js` | Token validation, customer vs admin access, token claims | 12 | 12 | 0 |
 | `tests/session.test.js` | Session cookie, logout, cross-site request protection, CORS credentials | 18 | 18 | 0 |
 | `tests/sessionCookie.test.js` | Cookie options and cookie parsing | 7 | 7 | 0 |
-| `tests/events.test.js` | Event listing, search, cities, admin access, create, update, delete and add-seats rules | 52 | 52 | 0 |
-| `tests/bookings.test.js` | Booking, booking history, ownership, cancellation, seat restoration, rollback | 25 | 25 | 0 |
-| **Total** | | **140** | **140** | **0** |
+| `tests/events.test.js` | Event listing, search, cities, admin access, create, update, delete and add-seats rules, start-time boundary, events deleted mid-request | 60 | 60 | 0 |
+| `tests/bookings.test.js` | Booking, stored records, quantity rules, booking history, ownership, cancellation, seat restoration, rollback, concurrency | 36 | 36 | 0 |
+| `tests/createAdmin.test.js` | The `db:create-admin` script, run as a separate process | 3 | 3 | 0 |
+| `tests/persistence.test.js` | Data read back by a separate process, database constraints | 5 | 5 | 0 |
+| `tests/testDatabase.test.js` | The guard that keeps tests on `test.db` | 5 | 5 | 0 |
+| **Total** | | **173** | **173** | **0** |
 
-Frontend: **6 test files, 92 tests, 92 passed, 0 failed** (Node's built-in test runner): `frontend/src/utils/exploreFilters.test.js` (26, the Explore page's filter and sort logic), `frontend/src/utils/authRedirect.test.js` (8, where to go after logging in), `frontend/src/utils/bookingFilters.test.js` (17, My bookings filters, counts and sorting), `frontend/src/components/bookings/bookingRules.test.js` (3, when the Cancel button shows), `frontend/src/utils/adminEvents.test.js` (21, the admin events list and overview figures) and `frontend/src/components/admin/eventFormModel.test.js` (17, the admin event form and add-seats validation). The rest of the frontend was checked with Oxlint, a production build and manual checks in a browser against the running API. Those results are in [Phase 4](#phase-4-frontend-verification), [Phase 5](#phase-5-homepage-and-event-discovery-verification), [Phase 6](#phase-6-explore-events-page), [Phase 7](#phase-7-authentication-and-sessions), [Phase 8](#phase-8-booking-management) and [Phase 9](#phase-9-admin-dashboard-and-event-management).
+Frontend: **7 test files, 96 tests, 96 passed, 0 failed** (Node's built-in test runner): `frontend/src/pages/authValidation.test.js` (4, the registration password rules), `frontend/src/utils/exploreFilters.test.js` (26, the Explore page's filter and sort logic), `frontend/src/utils/authRedirect.test.js` (8, where to go after logging in), `frontend/src/utils/bookingFilters.test.js` (17, My bookings filters, counts and sorting), `frontend/src/components/bookings/bookingRules.test.js` (3, when the Cancel button shows), `frontend/src/utils/adminEvents.test.js` (21, the admin events list and overview figures) and `frontend/src/components/admin/eventFormModel.test.js` (17, the admin event form and add-seats validation). The rest of the frontend was checked with Oxlint, a production build and manual checks in a browser against the running API. Those results are in [Phase 4](#phase-4-frontend-verification), [Phase 5](#phase-5-homepage-and-event-discovery-verification), [Phase 6](#phase-6-explore-events-page), [Phase 7](#phase-7-authentication-and-sessions), [Phase 8](#phase-8-booking-management) [Phase 9](#phase-9-admin-dashboard-and-event-management) and [Phase 10](#phase-10-tdd-verification-and-backend-quality-audit).
 
 ### Red-green history
 
-Each backend feature followed Red-Green-Refactor. The failing tests were written and run before the implementation existed.
+Each backend feature followed Red-Green-Refactor. The failing tests were written and run before the implementation existed. Tests that passed on their first run are not in this table; each phase lists them separately.
 
 | Step | Full-suite result |
 | --- | --- |
@@ -71,6 +76,20 @@ Each backend feature followed Red-Green-Refactor. The failing tests were written
 | Admin list and form logic green (frontend) | 91 passed (whole frontend suite) |
 | Empty event code message red (frontend) | 1 failed, 16 passed (form model file) |
 | Empty event code message green (frontend) | 92 passed (whole frontend suite) |
+| Password byte limit red (API) | 1 failed (auth file, filtered) |
+| Password byte limit green (API) | 20 passed (auth file) |
+| Admin script byte limit red | 1 failed, 2 passed (admin script file) |
+| Admin script byte limit green | 3 passed |
+| Password byte limit red (frontend) | 1 failed, 3 passed (new file) |
+| Password byte limit green (frontend) | 4 passed |
+| Search wildcards red | 1 failed, 12 passed (search tests) |
+| Search wildcards green | 57 passed (events file) |
+| Start-time boundary red | 1 failed (filtered) |
+| Start-time boundary green | 150 passed |
+| Test database guard red | 5 failed (new file) |
+| Test database guard green | 166 passed |
+| Event deleted mid-request red | 2 failed, 1 passed (filtered) |
+| Event deleted mid-request green | 173 passed |
 
 ## Phase 1: API foundation (TDD record)
 
@@ -611,3 +630,55 @@ These checks led to these changes, each re-checked in the browser:
 ### Clean-up after the checks
 
 The 2 test bookings, the 2 remaining test events and the 2 test accounts were deleted. The development database matches the snapshot taken before the checks: 1 user (the original admin), 0 bookings, and the same 19 events with identical `totalSeats`, `availableSeats` and `updatedAt`.
+
+## Phase 10: TDD verification and backend quality audit
+
+Checked on 2026-12-11. The full audit, every red-green cycle and the code review are in [tdd-evidence.md](tdd-evidence.md). In short:
+
+- 33 backend tests and 4 frontend tests were added.
+- 12 of them went red before the code changed. The rest passed on their first run and are kept as verification tests. Two guards were removed temporarily to prove those tests fail when they should.
+- Six bugs were fixed:
+  - Passwords over 72 bytes were accepted by the API, the admin script and the register form, so bcrypt silently ignored the rest.
+  - `%` and `_` acted as wildcards in search.
+  - Listings showed an event at the instant it started.
+  - Updating or deleting an event that was deleted at the same moment gave 500 instead of 404.
+- The test setup now refuses to run against any database other than `test.db`, and deletes `test.db` after each run.
+
+### Build and static checks
+
+| Check | Result |
+| --- | --- |
+| Backend `npm test` | 173/173 passed, 0 skipped (8.07 s) |
+| Backend `npm run test:coverage` | Statements 94.48 %, branches 91.40 %, functions 93.90 %, lines 94.73 % (baseline 93.22 / 87.90 / 93.33 / 93.54) |
+| `npm run lint` (Oxlint) | Exit code 0 |
+| `npm test` (frontend) | 96/96 passed |
+| `npm run build` | Exit code 0. JS 496.55 kB (151.84 kB gzip), CSS 46.90 kB (9.20 kB gzip) |
+
+### Flows checked in the browser
+
+Checked against the running API and the development database. Before the checks the database held 1 user, 19 events and 0 bookings, and a copy was kept for comparison. A throwaway admin (`p10-admin@example.com`) was created with `npm run db:create-admin`, and a throwaway customer (`p10-customer@example.com`) registered through the page.
+
+| Flow | Result |
+| --- | --- |
+| Signed out | `/my-bookings` and `/admin` redirected to `/login` |
+| Search | `/events?q=%` showed "No results for “%”" (before the fix, `%` matched every event) |
+| Register: invalid | The empty form listed 4 errors. A password of 40 × `€` showed "Password is too long: accented letters and symbols count as more than one character" without sending a request |
+| Register | Account created and signed in; the header showed the account menu |
+| Book | 3 tickets on a ₹899 event showed "Booking confirmed", 3 tickets, ₹2,697 and the booking ID. Database: quantity 3, 269,700 paise, CONFIRMED, owned by the new account, seats 300 → 297 |
+| Duplicate submit | Double-clicking **Book** for 1 ticket created one booking (seats 297 → 296), because the button is disabled while the request is in flight |
+| My bookings | Both bookings listed newest first with tickets, total, date and booking ID |
+| Cancel | The dialog explained what happens. Double-clicking **Yes, cancel booking** cancelled once: toast "3 seats … are back on sale. 299 of 300 seats are now available". Database: CANCELLED, `cancelledAt` set, quantity, total and `createdAt` unchanged, seats 296 → 299 |
+| Customer on admin pages | `/admin/events` showed "You don’t have access to this page" |
+| Log out | Went home signed out; `GET /api/auth/me` then answered **401** "Authentication required" |
+| Login | A wrong password showed "Invalid email or password"; the right one signed the admin in |
+| Create event: invalid | The empty form listed 12 field errors and "Please fix the highlighted fields." |
+| Create event | Created and shown in the filtered list. A double-click on **Create event** created one event (19 → 20). Database: ₹500 stored as 50,000 paise, 40/40 seats, 7:00 PM IST stored as 13:30 UTC |
+| Edit | Another event's code gave "An event with this code already exists". A new name and price (₹650) saved with "Changes saved" |
+| Add seats | 0 gave "Add at least 1 seat"; 15 gave "15 seats added … now has 55 of 55 seats available" |
+| Delete | The dialog showed the event's details; deleting it removed it (20 → 19) and the filtered list showed its empty state. Its public page then showed "Event not found" |
+| Overview | 19 events, 1 ticket booked (the remaining test booking) |
+| Console | Only the expected network errors from the checks above (401, 404, 409); no script errors |
+
+### Clean-up after the checks
+
+The 2 test bookings and the 2 test accounts were deleted, and the 1 seat held by the remaining confirmed booking was given back. Afterwards the development database had 1 user, 19 events and 0 bookings, and every event row (code, name, price, seats and date) was identical to the copy taken before the checks. The temporary password files and the copy were deleted.

@@ -5,6 +5,7 @@
 import bcrypt from 'bcrypt';
 import { z } from 'zod';
 import { prisma } from '../src/config/database.js';
+import { newPassword } from '../src/validators/auth.validator.js';
 
 const adminSchema = z.object({
   ADMIN_NAME: z.string().trim().min(2).default('Gather Admin'),
@@ -13,9 +14,8 @@ const adminSchema = z.object({
     .trim()
     .toLowerCase()
     .pipe(z.email('ADMIN_EMAIL must be a valid email address')),
-  ADMIN_PASSWORD: z
-    .string({ error: 'ADMIN_PASSWORD is required' })
-    .min(8, 'ADMIN_PASSWORD must be at least 8 characters'),
+  // Same rules as public registration, including bcrypt's 72-byte limit.
+  ADMIN_PASSWORD: newPassword,
 });
 
 const result = adminSchema.safeParse(process.env);

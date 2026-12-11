@@ -14,5 +14,12 @@ export default defineConfig({
     },
     // Test files share one SQLite database, so run them one at a time.
     fileParallelism: false,
+    // npm run test:coverage. Every file under src/ counts, including ones no test loads.
+    coverage: {
+      provider: 'v8',
+      include: ['src/**/*.js'],
+      reporter: ['text', 'html', 'json-summary'],
+      reportsDirectory: './coverage',
+    },
   },
 });
