@@ -12,6 +12,7 @@ Gather uses **SQLite** through **Prisma ORM 7** with the `better-sqlite3` driver
 erDiagram
     USER ||--o{ BOOKING : places
     EVENT ||--o{ BOOKING : "is booked through"
+    USER ||--o| USER_PREFERENCE : "personalises with"
 
     USER {
         string id PK "cuid"
@@ -52,6 +53,18 @@ erDiagram
         int totalPriceInPaise
         enum status "CONFIRMED or CANCELLED, default CONFIRMED"
         datetime cancelledAt "set when cancelled"
+        datetime createdAt
+        datetime updatedAt
+    }
+
+    USER_PREFERENCE {
+        string id PK "cuid"
+        string userId FK, UK "one profile per user"
+        json interests "event category names"
+        string preferredCity "optional"
+        int minBudgetInPaise "optional"
+        int maxBudgetInPaise "optional"
+        boolean onlyWithinBudget "default false"
         datetime createdAt
         datetime updatedAt
     }
@@ -110,12 +123,30 @@ erDiagram
 | `createdAt` | DATETIME | Default `CURRENT_TIMESTAMP` |
 | `updatedAt` | DATETIME | Maintained by Prisma |
 
+### `user_preferences`
+
+Gather Match preferences (see [gather-match.md](gather-match.md#preference-data-model)). Optional: a user without a row has not personalised Gather.
+
+| Column | Type | Constraints |
+| --- | --- | --- |
+| `id` | TEXT | Primary key, `cuid()` |
+| `userId` | TEXT | **Foreign key** → `users.id`, `ON DELETE CASCADE`, **unique** |
+| `interests` | JSONB | Required. An array of event category names, validated by the API |
+| `preferredCity` | TEXT | Optional |
+| `minBudgetInPaise` | INTEGER | Optional |
+| `maxBudgetInPaise` | INTEGER | Optional |
+| `onlyWithinBudget` | BOOLEAN | Default `false` |
+| `createdAt` | DATETIME | Default `CURRENT_TIMESTAMP` |
+| `updatedAt` | DATETIME | Maintained by Prisma |
+
 ## Relationships
 
 - **User 1 — N Booking.** A user can hold many bookings. Every booking belongs to exactly one user.
 - **Event 1 — N Booking.** An event can have many bookings. Every booking is for exactly one event.
 
-Both foreign keys use `ON DELETE RESTRICT`: a user or event that has bookings cannot be deleted, so booking history is never lost or orphaned. better-sqlite3 enables SQLite's foreign-key enforcement (`PRAGMA foreign_keys = 1`) by default, so the database itself enforces this rule.
+- **User 1 — 0..1 UserPreference.** A user has at most one Gather Match profile (the unique `userId`), or none.
+
+Both booking foreign keys use `ON DELETE RESTRICT`: a user or event that has bookings cannot be deleted, so booking history is never lost or orphaned. The preference foreign key uses `ON DELETE CASCADE` instead, because preferences are personal settings, not history: they are removed with the account. better-sqlite3 enables SQLite's foreign-key enforcement (`PRAGMA foreign_keys = 1`) by default, so the database itself enforces this rule.
 
 ## Design decisions
 
@@ -132,6 +163,8 @@ Both foreign keys use `ON DELETE RESTRICT`: a user or event that has bookings ca
 | `isFeatured` flag set by admins | The homepage carousel shows events an admin chose, rather than guessing from other data. |
 | Passwords hidden by default | The Prisma client is created with a global `omit: { user: { passwordHash: true } }`. Login is the only query that asks for the hash, so it cannot leak through any other response. |
 | Table names mapped to plural snake case (`@@map`) | Conventional SQL table names while keeping Prisma model names singular. |
+| Preferences in their own optional table | Most users may never personalise Gather. A missing row is a clear "no profile" state, `users` stays unchanged, and resetting is a simple delete. |
+| `interests` as a JSON array, without a column default | SQLite has no list columns, and the list is always read and replaced as a whole, so a join table would add writes without adding queries. The API validates every entry against the category list. The default was left out because Prisma wrote `[]` as `DEFAULT []`, which SQLite stores as an empty string; the service always writes the field. |
 
 ## Integrity rules enforced in the service layer
 
@@ -175,5 +208,6 @@ If any step throws, the transaction rolls back and no seats are taken.
 | --- | --- |
 | `20261211061856_init` | Creates `users`, `events` and `bookings` with their primary keys, unique constraints, foreign keys and indexes |
 | `20261211063544_add_event_location_organizer_featured` | Adds `organizer`, `address`, `city` (all required) and `isFeatured` (default `false`) to `events`, and the `events_city_idx` index. SQLite cannot add required columns in place, so Prisma rebuilds the table. It was applied while `events` was empty, as its generated warning requires |
+| `20261211155744_add_user_preferences` | Gather Match. Creates `user_preferences` and its unique `userId` index. Nothing else changes, so existing users, events and bookings are untouched. Generated with `--create-only`, tested on a copy of the development database, then applied with `migrate deploy` (2 users, 19 events and 1 booking before and after) |
 
 Apply migrations with `npm run db:deploy` (or `npm run db:migrate` when developing a schema change) from `backend/`.

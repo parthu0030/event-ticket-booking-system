@@ -1,13 +1,13 @@
 # Gather: Event Ticket Booking System
 
-Gather is a full-stack event ticket booking system built for the **Incubyte TDD Kata assessment**. Visitors browse and search upcoming events. Signed-in customers book tickets and cancel their bookings. Administrators create, edit and delete events and manage seat capacity. Seat counts stay correct even when many people book at the same moment.
+Gather is a full-stack event ticket booking system built for the **Incubyte TDD Kata assessment**. Visitors browse and search upcoming events. Signed-in customers book tickets and cancel their bookings. Administrators create, edit and delete events and manage seat capacity. Seat counts stay correct even when many people book at the same moment. **Gather Match** ranks upcoming events for each signed-in user from the interests, city and budget they choose, and explains every recommendation.
 
 ![Gather homepage](screenshots/01-home.png)
 
 > **Status (verified locally on 2026-12-11):**
 > - The REST API, SQLite database and React frontend are implemented and connected.
-> - **Backend:** 180/180 tests pass (Vitest + Supertest), 94.76 % statement coverage.
-> - **Frontend:** 119/119 logic tests pass; lint and production build succeed.
+> - **Backend:** 262/262 tests pass (Vitest + Supertest), 96.19 % statement coverage.
+> - **Frontend:** 148/148 logic tests pass; lint and production build succeed.
 > - There is **no payment step**: a booking is confirmed as soon as the seats are reserved.
 > - The project runs locally and has not been deployed. Details: [docs/test-report.md](docs/test-report.md).
 
@@ -15,6 +15,7 @@ Gather is a full-stack event ticket booking system built for the **Incubyte TDD 
 
 - [Objectives](#objectives)
 - [Features](#features)
+- [Gather Match](#gather-match)
 - [Technology stack](#technology-stack)
 - [Architecture](#architecture)
 - [Database design](#database-design)
@@ -45,6 +46,7 @@ Gather is a full-stack event ticket booking system built for the **Incubyte TDD 
 | Event discovery | ✅ Done | Homepage with a featured carousel, categories, popular events, upcoming events and cities |
 | Event search and filtering | ✅ Done, tested | Text, category, city, date range and price range (`GET /api/events/search`). The Explore page adds sorting and Load more |
 | Event details | ✅ Done | Date, venue, address, organizer, description, price, live seat availability |
+| **Gather Match** (personalised discovery) | ✅ Done, tested | Optional interests, preferred city and budget. A rule-based engine ranks upcoming events with seats left and explains each match. `/for-you` page, profile settings, skippable onboarding. See [Gather Match](#gather-match) |
 | Ticket booking | ✅ Done, tested | 1–10 tickets, upcoming events only, never more than the seats left. One transaction with a conditional seat decrement |
 | Booking cancellation | ✅ Done, tested | Own `CONFIRMED` bookings of events that have not started. Seats restored exactly once; the booking is kept as `CANCELLED` |
 | Seat availability management | ✅ Done, tested | Admins add seats (up to 100,000 in total). Seat counts change only through bookings, cancellations and add-seats |
@@ -55,6 +57,29 @@ Gather is a full-stack event ticket booking system built for the **Incubyte TDD 
 | Payments | ❌ Not built | Bookings are free reservations; the UI says so |
 | Admin list of all bookings | ❌ Not built | There is no admin bookings endpoint, so the overview shows tickets booked (from seat counts) but not the number of bookings |
 | Login rate limiting, password reset, email verification | ❌ Not built | See [Known limitations](#known-limitations) |
+
+## Gather Match
+
+Gather Match is personalised event discovery at `/for-you` ("Events that match your vibe."). It is a **transparent, rule-based recommendation engine**: it uses no machine learning, no generative AI and no external service. Every point in a score comes from a stored event field compared with the preferences the user saved, so the same inputs always give the same ranking.
+
+- **Preferences are optional.** A user can choose interests (Gather's seven event categories), a preferred city (picked from a list; location access is never requested), a minimum and/or maximum budget, and "Only show events within my budget". New users are offered the form after registering and can skip it. Preferences can be changed or reset on `/for-you` or the Profile page.
+- **Only real, bookable events.** Past events and sold-out events are never recommended. Nothing is invented: there are no ratings, popularity or engagement figures.
+- **Score out of 100:**
+
+  | Signal | Points | When |
+  | --- | --- | --- |
+  | Interest | 40 | The event's category is one of the user's interests |
+  | City | 25 | The event is in the preferred city |
+  | Budget | 20 | The price is inside the user's budget (bounds inclusive) |
+  | Upcoming | 10 / 6 / 3 | The event starts within 7 / 14 / 30 days |
+  | Availability | 5 | The event has seats left (always true for a recommendation) |
+
+  Events matching none of the user's preferences are left out. Ties are broken by date, then name. The weights live in one validated config file (`backend/src/config/gatherMatch.js`).
+- **Every recommendation says why**, for example "Matches your interest in Music." and "Fits your budget." The score is shown as "71/100 match". The page explains how it is calculated and says it is a simple, rule-based score, **not** a prediction of how much the user will enjoy an event.
+- **Sections:** Best Matches, Based on Your Interests, Within Your Budget, Happening in Your City. An event appears in only one section, and a section with nothing to show says so.
+- **API:** `GET`, `PUT` and `DELETE /api/users/me/preferences` and `GET /api/events/recommendations`. All require sign-in and only ever use the signed-in user's own preferences.
+
+Full design, formula, worked example, privacy notes and limitations: [docs/gather-match.md](docs/gather-match.md).
 
 ## Technology stack
 
@@ -115,6 +140,7 @@ Full details, with sequence diagrams: [docs/architecture.md](docs/architecture.m
 ```mermaid
 erDiagram
     USER ||--o{ BOOKING : places
+    USER ||--o| USER_PREFERENCE : "may save"
     EVENT ||--o{ BOOKING : "is booked through"
     USER {
         string id PK
@@ -145,6 +171,15 @@ erDiagram
         enum status "CONFIRMED | CANCELLED"
         datetime cancelledAt
     }
+    USER_PREFERENCE {
+        string id PK
+        string userId FK, UK "one profile per user"
+        json interests "event categories"
+        string preferredCity
+        int minBudgetInPaise
+        int maxBudgetInPaise
+        boolean onlyWithinBudget
+    }
 ```
 
 | Rule | How it is enforced |
@@ -154,6 +189,7 @@ erDiagram
 | Seat availability | `0 ≤ availableSeats ≤ totalSeats`. Bookings decrement with a conditional update, cancellations increment exactly once, and add-seats raises both counts together. A normal event update cannot change seat counts |
 | Price history | Each booking stores `unitPriceInPaise` and `totalPriceInPaise`, so later price changes never alter past bookings |
 | No orphaned history | Foreign keys use `ON DELETE RESTRICT`: users and events with bookings cannot be deleted |
+| Gather Match preferences | At most one row per user (unique `userId`). The row is optional and is deleted with its user (`ON DELETE CASCADE`); resetting preferences deletes it |
 | Money | Integer paise (₹1 = 100 paise), so there are no floating-point errors |
 
 Every field, index and migration is described in [docs/database-design.md](docs/database-design.md).
@@ -282,6 +318,10 @@ Base URL: `http://localhost:4000/api`.
 | POST | `/api/events/:id/add-seats` | Yes | ADMIN | `{ seats }`, a whole number ≥ 1 | 200 event with both counts raised | 400 (including over 100,000 in total); 403; 404 |
 | GET | `/api/bookings/me` | Yes | Any signed-in user | — | 200 the user's own bookings, newest first | 401 |
 | POST | `/api/bookings/:id/cancel` | Yes | Owner of the booking | — | 200 `CANCELLED` booking; seats restored | 400 `Bookings for past events cannot be cancelled`; 404 `Booking not found` (also for someone else's booking); 409 `This booking is already cancelled` |
+| GET | `/api/users/me/preferences` | Yes | Any signed-in user | — | 200 the user's Gather Match preferences (`saved: false` and empty values if none) | 401 |
+| PUT | `/api/users/me/preferences` | Yes | Any signed-in user | `{ interests?, preferredCity?, minBudgetInPaise?, maxBudgetInPaise?, onlyWithinBudget? }` | 200 saved preferences | 400 unknown interest, minimum above maximum, strict mode without a budget; 401; 403 origin |
+| DELETE | `/api/users/me/preferences` | Yes | Any signed-in user | — | 200 `Preferences reset` | 401; 403 origin |
+| GET | `/api/events/recommendations` | Yes | Any signed-in user | — | 200 `{ personalized, preferences, scoring, recommendations, sections }` | 401 |
 
 Also available:
 - `POST /api/auth/logout`
@@ -311,30 +351,30 @@ Captured on 2026-12-11 from the running application with headless Google Chrome,
 event-ticket-booking-system/
 ├── backend/
 │   ├── prisma/
-│   │   ├── schema.prisma          User, Event, Booking models
-│   │   ├── migrations/            2 committed SQL migrations
+│   │   ├── schema.prisma          User, Event, Booking, UserPreference models
+│   │   ├── migrations/            3 committed SQL migrations
 │   │   ├── create-admin.js        npm run db:create-admin
 │   │   └── seed-demo.js           npm run db:seed:demo (opt-in)
 │   ├── src/
-│   │   ├── config/                environment validation, Prisma client
-│   │   ├── routes/                auth, events, bookings, health, sitemap
+│   │   ├── config/                environment validation, Prisma client, Gather Match scoring
+│   │   ├── routes/                auth, events, bookings, users, health, sitemap
 │   │   ├── middleware/            authenticate, authorize, validate, origin check, errors
 │   │   ├── validators/            Zod schemas
 │   │   ├── controllers/           thin HTTP layer
 │   │   ├── services/              business rules, transactions
-│   │   ├── utils/                 ApiError, JWT, session cookie, Prisma errors, sitemap
+│   │   ├── utils/                 ApiError, JWT, session cookie, Prisma errors, sitemap, Gather Match engine
 │   │   ├── app.js                 Express app (used by the tests)
 │   │   └── server.js              starts the HTTP server
-│   ├── tests/                     12 Vitest + Supertest files, setup, helpers
+│   ├── tests/                     15 Vitest + Supertest files, setup, helpers
 │   ├── .env.example
 │   ├── package.json
 │   ├── prisma.config.js
 │   └── vitest.config.js
 ├── frontend/
 │   ├── src/
-│   │   ├── pages/                 Home, Explore, Event details, Login, Register, My bookings, Profile, info pages, 404
+│   │   ├── pages/                 Home, Explore, Event details, For You, Login, Register, My bookings, Profile, info pages, 404
 │   │   │   └── admin/             Overview, Manage events, Create event, Edit event
-│   │   ├── components/            admin, bookings, events, explore, layout, routing, search, ui
+│   │   ├── components/            admin, bookings, events, explore, layout, match, routing, search, ui
 │   │   ├── layouts/               Main, Auth, Admin
 │   │   ├── context/               Auth, City, Toast providers
 │   │   ├── hooks/                 useAsync, usePageMeta, useAuth, …
@@ -346,7 +386,7 @@ event-ticket-booking-system/
 │   ├── .env.example
 │   ├── package.json
 │   └── vite.config.js             also generates robots.txt
-├── docs/                          architecture, API, database, testing, TDD, UI/UX audit, submission checklist
+├── docs/                          architecture, API, database, Gather Match, testing, TDD, UI/UX audit, submission checklist
 ├── prompts/                       AI conversation history
 ├── screenshots/                   real screenshots of the running app
 ├── .gitignore
@@ -357,9 +397,9 @@ event-ticket-booking-system/
 
 | Suite | Framework | Command | Result (2026-12-11) |
 | --- | --- | --- | --- |
-| Backend API (integration) | Vitest 4 + Supertest, real SQLite test database | `cd backend && npm test` | **180 passed, 0 failed, 0 skipped**, 12 files |
-| Backend coverage | `@vitest/coverage-v8` | `cd backend && npm run test:coverage` | Statements 94.76 %, branches 91.53 %, functions 94.44 %, lines 95.00 % |
-| Frontend logic (unit) | `node:test` | `cd frontend && npm test` | **119 passed, 0 failed, 0 skipped**, 11 files |
+| Backend API and engine | Vitest 4 + Supertest, real SQLite test database | `cd backend && npm test` | **262 passed, 0 failed, 0 skipped**, 15 files |
+| Backend coverage | `@vitest/coverage-v8` | `cd backend && npm run test:coverage` | Statements 96.19 %, branches 93.67 %, functions 96.24 %, lines 96.44 % |
+| Frontend logic (unit) | `node:test` | `cd frontend && npm test` | **148 passed, 0 failed, 0 skipped**, 12 files |
 | Frontend lint and build | Oxlint, Vite | `npm run lint`, `npm run build` | Both exit 0 |
 
 - **Integration tests** send real HTTP requests to the Express app in-process and check both the response and what was stored in the database. `test.db` is rebuilt from the migrations for each run and emptied before every test. A guard stops the run if any other database is configured.
@@ -377,6 +417,7 @@ event-ticket-booking-system/
   - exact seat restoration
   - transaction rollback
   - persistence across processes
+  - Gather Match: preference validation and ownership, every scoring signal, ranking order, past and sold-out events excluded, no repeats across sections
 
   Each rule is matched to its test names in [docs/test-report.md](docs/test-report.md#key-business-rules-and-the-tests-that-cover-them).
 - **TDD workflow.** For each backend rule:
@@ -400,6 +441,7 @@ More: [docs/testing-strategy.md](docs/testing-strategy.md).
 - **No server-side paging or sorting.** Search returns every matching upcoming event, and the Explore page sorts and pages in the browser. A large catalogue would need `limit`/`offset`.
 - **SQLite only.** Concurrency safety comes from conditional updates and SQLite's serialised writes, and it is tested under that model only.
 - **Client-side rendering only.** Search engines that run JavaScript see per-page metadata. Link-preview bots see only the defaults ([docs/ui-ux-audit.md](docs/ui-ux-audit.md#limits-of-client-side-rendering)).
+- **Gather Match is rule-based and limited to existing event data.** Five interests suggested in the brief (such as Photography or Travel) are not offered because no event category matches them, and there is no "event type" preference because events have no type field. City matching is exact, so "Bangalore" does not match "Bengaluru". Rankings do not learn from bookings or views. Details: [docs/gather-match.md](docs/gather-match.md#known-limitations).
 - **Not deployed.** Verified locally only. There is no hosting or CI configuration.
 
 ## Documentation
@@ -409,6 +451,7 @@ More: [docs/testing-strategy.md](docs/testing-strategy.md).
 | [docs/architecture.md](docs/architecture.md) | Layers, request lifecycle, auth flow and booking workflow, with diagrams |
 | [docs/api-documentation.md](docs/api-documentation.md) | Every endpoint, with rules, status codes and real example responses |
 | [docs/database-design.md](docs/database-design.md) | ER diagram, tables, constraints, integrity rules, migrations |
+| [docs/gather-match.md](docs/gather-match.md) | Gather Match: user journey, preference model, recommendation algorithm, scoring formula, APIs, privacy, tests, limitations |
 | [docs/testing-strategy.md](docs/testing-strategy.md) | Test levels, test database isolation, conventions, what is not automated |
 | [docs/test-report.md](docs/test-report.md) | Final results, the key-rule test map, and the red-green history of every phase |
 | [docs/tdd-evidence.md](docs/tdd-evidence.md) | How TDD was applied, coverage by feature, and what the repository can and cannot prove |

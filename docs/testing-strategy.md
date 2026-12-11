@@ -13,9 +13,10 @@ This document describes how Gather is tested and why. Results are in [test-repor
 
 | Level | What | Tool | Where | Count |
 | --- | --- | --- | --- | --- |
-| API integration | HTTP requests to the Express app in-process, against a real SQLite file, checking responses **and** what is stored | Vitest 4 + Supertest 7 | `backend/tests/*.test.js` | 12 files, 180 tests |
-| Process-level | Scripts and data read back by a separate Node process: `db:create-admin`, persistence across processes | Vitest + `child_process` | `createAdmin.test.js`, `persistence.test.js` | Part of the 180 |
-| Unit (frontend logic) | Pure functions: filters, sorting, form models, redirects, metadata, `robots.txt`, image candidates | Node's built-in `node:test` (no extra dependency) | `frontend/src/**/*.test.js` | 11 files, 119 tests |
+| API integration | HTTP requests to the Express app in-process, against a real SQLite file, checking responses **and** what is stored | Vitest 4 + Supertest 7 | `backend/tests/*.test.js` | 15 files, 262 tests |
+| Process-level | Scripts and data read back by a separate Node process: `db:create-admin`, persistence across processes | Vitest + `child_process` | `createAdmin.test.js`, `persistence.test.js` | Part of the 262 |
+| Unit (Gather Match engine) | The scoring and ranking function, called directly with a fixed `now` and hand-built events | Vitest | `gatherMatch.test.js` | Part of the 262 (32 tests) |
+| Unit (frontend logic) | Pure functions: filters, sorting, form models, redirects, metadata, `robots.txt`, image candidates, Gather Match preferences and sections | Node's built-in `node:test` (no extra dependency) | `frontend/src/**/*.test.js` | 12 files, 148 tests |
 | Manual UI checks | Pages, flows, responsive layout and accessibility in a browser against the running API | Browser | Recorded per phase in [test-report.md](test-report.md) and [ui-ux-audit.md](ui-ux-audit.md) | — |
 
 Most backend tests go through the HTTP API. A few test helpers directly: cookie options and parsing (`sessionCookie.test.js`), the test-database guard (`testDatabase.test.js`) and the sitemap XML builder (`sitemap.test.js`).

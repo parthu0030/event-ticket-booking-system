@@ -7,6 +7,7 @@ import EventRail from '../components/events/EventRail.jsx';
 import FeaturedCarousel, { FeaturedCarouselSkeleton } from '../components/events/FeaturedCarousel.jsx';
 import QuickFilters from '../components/events/QuickFilters.jsx';
 import SectionHeader from '../components/events/SectionHeader.jsx';
+import MatchPromo from '../components/match/MatchPromo.jsx';
 import Container from '../components/layout/Container.jsx';
 import Button from '../components/ui/Button.jsx';
 import EmptyState from '../components/ui/EmptyState.jsx';
@@ -179,6 +180,7 @@ export default function HomePage() {
         ) : (
           <>
             <CategoryTiles events={events} isLoading={!loaded} />
+            <MatchPromo />
             {loaded && rail && (
               <EventRail id="second-rail" title={rail.title} description={rail.description} linkTo="/events" events={rail.events} />
             )}

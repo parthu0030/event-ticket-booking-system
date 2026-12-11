@@ -2,7 +2,7 @@
 
 React + Vite client for the Gather event ticket booking system.
 
-> **Status:** implemented and connected to the real API. Every page loads its data from the backend: there is no hard-coded or mock event data in the app. Oxlint reports no warnings, the production build passes, and the main flows were checked in the browser (see [docs/test-report.md](../docs/test-report.md#phase-4-frontend-verification)). 119 unit tests (`npm test`, all passing on 2026-12-11) cover the pure logic: the Explore and My bookings filters and sorting, the cancellation rule, the post-login redirect, the registration rules, the admin event list and form, page metadata, `robots.txt` and image sizes. Pages and components were checked by hand; see [docs/ui-ux-audit.md](../docs/ui-ux-audit.md).
+> **Status:** implemented and connected to the real API. Every page loads its data from the backend: there is no hard-coded or mock event data in the app. Oxlint reports no warnings, the production build passes, and the main flows were checked in the browser (see [docs/test-report.md](../docs/test-report.md#phase-4-frontend-verification)). 148 unit tests (`npm test`, all passing on 2026-12-11) cover the pure logic: the Explore and My bookings filters and sorting, the cancellation rule, the post-login redirect, the registration rules, the admin event list and form, page metadata, `robots.txt`, image sizes, and the Gather Match preference form and sections ([docs/gather-match.md](../docs/gather-match.md)). Pages and components were checked by hand; see [docs/ui-ux-audit.md](../docs/ui-ux-audit.md).
 
 ## Requirements
 
@@ -47,9 +47,10 @@ Vite exposes `VITE_*` variables to the browser, so never put secrets in this fil
 | `/` | Home: featured carousel, categories, popular (or featured) events, upcoming events with quick filters, cities (see [Homepage and discovery](#homepage-and-discovery)) | Public |
 | `/events` | Explore: search, category tabs, filters, sorting and Load more, kept in the URL (`?q=&category=&date=&from=&to=&minPrice=&maxPrice=&sort=&page=`). See [Explore events](#explore-events) | Public |
 | `/events/:eventId` | Event details and booking | Public (booking needs sign-in) |
+| `/for-you` | Gather Match: personalised recommendations with match scores and reasons, and the preferences form. Signed-out visitors see how it works and links to log in or register. See [docs/gather-match.md](../docs/gather-match.md) | Public (recommendations need sign-in) |
 | `/login`, `/register` | Sign in, create an account | Signed-out only |
 | `/my-bookings` | My bookings: filters, sorting, details and cancellation, kept in the URL (`?filter=&sort=`). See [My bookings](#my-bookings). The old `/bookings` address redirects here | Signed in |
-| `/profile` | Account details and shortcuts | Signed in |
+| `/profile` | Account details, shortcuts and Gather Match preferences | Signed in |
 | `/admin` | Overview: event figures, tickets booked, next events, low availability. See [Admin dashboard](#admin-dashboard) | Admin |
 | `/admin/events` | Manage events: search, category, date and status filters, sorting and pages, kept in the URL (`?q=&category=&from=&to=&status=&sort=&page=`); view, edit, add seats, delete | Admin |
 | `/admin/events/new` | Create event | Admin |
@@ -82,8 +83,9 @@ Route guards (`src/components/routing`):
 | --- | --- |
 | `api.js` | Shared Axios instance: base URL from `VITE_API_URL`, sends the session cookie (`withCredentials`), 10 s timeout. A 401 outside login and register ends the session |
 | `authService.js` | `POST /auth/register`, `POST /auth/login`, `POST /auth/logout`, `GET /auth/me`. Returns only the user; the token in the response body is ignored |
-| `eventService.js` | `GET /events`, `GET /events/search`, `GET /events/cities`, `GET /events/:id`, and the admin `POST /events`, `PUT /events/:id`, `DELETE /events/:id`, `POST /events/:id/add-seats` |
+| `eventService.js` | `GET /events`, `GET /events/search`, `GET /events/cities`, `GET /events/:id`, `GET /events/recommendations`, and the admin `POST /events`, `PUT /events/:id`, `DELETE /events/:id`, `POST /events/:id/add-seats` |
 | `bookingService.js` | `POST /events/:id/book`, `GET /bookings/me`, `POST /bookings/:id/cancel` |
+| `preferenceService.js` | `GET`, `PUT` and `DELETE /users/me/preferences` (Gather Match) |
 
 Services return the response's `data`. Pages never call Axios directly.
 
@@ -199,13 +201,14 @@ frontend/
 │   │   │                       BookingPanel, MobileBookingBar, QuantitySelector, AvailabilityMeter, BookingConfirmationDialog
 │   │   ├── bookings/           BookingCard, BookingDetailsDialog, CancelBookingDialog, BookingStatusBadge
 │   │   ├── admin/              AdminNav, EventForm (+ eventFormModel.js), EventsTable (table and phone cards), StatCard, AddSeatsDialog, DeleteEventDialog
+│   │   ├── match/              Gather Match: PreferencesForm, PreferenceSummary, MatchCollage, MatchPromo (homepage band)
 │   │   └── routing/            ProtectedRoute, AdminRoute, GuestRoute
 │   ├── context/                AuthProvider, CityProvider, ToastProvider
 │   ├── hooks/                  useAuth, useCity, useToast, useAsync, useDocumentTitle, useLogout
 │   ├── layouts/                MainLayout, AuthLayout, AdminLayout
 │   ├── pages/                  Route-level pages (admin pages in pages/admin)
 │   ├── services/               API access (see above)
-│   ├── utils/                  Formatting (₹ from paise, dates), categories, date and price ranges, event status helpers, post-login redirect, My bookings filters, admin events list (adminEvents.js)
+│   ├── utils/                  Formatting (₹ from paise, dates), categories, date and price ranges, event status helpers, post-login redirect, My bookings filters, admin events list (adminEvents.js), Gather Match form and sections (gatherMatch.js)
 │   ├── App.jsx                 Route definitions
 │   ├── main.jsx                Entry point and providers
 │   └── index.css               Tailwind import and design tokens

@@ -11,7 +11,7 @@ export const EVENT_CATEGORIES = [
   'Food & Lifestyle',
 ];
 
-const MAX_PRICE_IN_PAISE = 10_000_000; // ₹1,00,000
+export const MAX_PRICE_IN_PAISE = 10_000_000; // ₹1,00,000
 // Also enforced by add-seats (services/event.service.js), so capacity never grows past it.
 export const MAX_SEATS = 100_000;
 

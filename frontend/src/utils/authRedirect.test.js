@@ -28,6 +28,18 @@ describe('getReturnTo', () => {
     assert.deepEqual(getReturnTo({}), { to: '/', state: undefined });
   });
 
+  // A new account with nowhere to return to is offered Gather Match onboarding.
+  it('uses the fallback destination when nothing was remembered', () => {
+    const onboarding = { to: '/for-you', state: { welcome: true } };
+    assert.deepEqual(getReturnTo(null, onboarding), onboarding);
+    assert.deepEqual(getReturnTo({ from: 'https://evil.example' }, onboarding), onboarding);
+  });
+
+  it('prefers the remembered page over the fallback', () => {
+    const onboarding = { to: '/for-you', state: { welcome: true } };
+    assert.deepEqual(getReturnTo({ from: '/events/abc' }, onboarding), { to: '/events/abc', state: undefined });
+  });
+
   it('never leaves the app', () => {
     for (const from of ['https://evil.example', '//evil.example', '/\\evil.example', 'javascript:alert(1)', 'events']) {
       assert.deepEqual(getReturnTo({ from }), { to: '/', state: undefined }, from);

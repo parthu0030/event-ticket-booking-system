@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import * as bookingController from '../controllers/booking.controller.js';
 import * as eventController from '../controllers/event.controller.js';
+import * as recommendationController from '../controllers/recommendation.controller.js';
 import { authenticate, authorize } from '../middleware/auth.js';
 import { validate } from '../middleware/validate.js';
 import { bookTicketsSchema } from '../validators/booking.validator.js';
@@ -19,6 +20,8 @@ const adminOnly = [authenticate, authorize('ADMIN')];
 router.get('/', validate({ query: listEventsQuerySchema }), eventController.listEvents);
 router.get('/search', validate({ query: searchEventsQuerySchema }), eventController.searchEvents);
 router.get('/cities', eventController.listCities);
+// Gather Match: ranked for the signed-in user from their saved preferences.
+router.get('/recommendations', authenticate, recommendationController.getRecommendations);
 router.get('/:id', eventController.getEvent);
 
 // Signed-in users

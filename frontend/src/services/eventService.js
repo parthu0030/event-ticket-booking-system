@@ -16,6 +16,9 @@ export const searchEvents = (filters) =>
 export const listCities = () => api.get('/events/cities').then(unwrap);
 export const getEvent = (id) => api.get(`/events/${id}`).then(unwrap);
 
+// Gather Match: upcoming events ranked for the signed-in user (needs a session).
+export const getRecommendations = () => api.get('/events/recommendations').then(unwrap);
+
 // Admin
 export const createEvent = (event) => api.post('/events', event).then(unwrap);
 export const updateEvent = (id, changes) => api.put(`/events/${id}`, changes).then(unwrap);

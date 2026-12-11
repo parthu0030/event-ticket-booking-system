@@ -84,7 +84,7 @@ sequenceDiagram
 
 | Folder | Contents |
 | --- | --- |
-| `src/pages/` | One component per route: Home, Explore events, Event details, Log in, Register, My bookings, Profile, the info pages and 404. `pages/admin/` holds Overview, Manage events, Create event and Edit event |
+| `src/pages/` | One component per route: Home, Explore events, Event details, For You (Gather Match), Log in, Register, My bookings, Profile, the info pages and 404. `pages/admin/` holds Overview, Manage events, Create event and Edit event |
 | `src/layouts/` | `MainLayout` (navbar and footer), `AuthLayout`, `AdminLayout` (sidebar) |
 | `src/components/` | Grouped by feature: `events`, `explore`, `bookings`, `admin`, `search`, `layout`, `routing` (`ProtectedRoute`, `GuestRoute`, `AdminRoute`) and `ui` (Button, Dialog, form fields, states) |
 | `src/context/` | `AuthProvider` (current user, login, register, logout), `CityProvider` (chosen city, kept in localStorage), `ToastProvider` |
@@ -177,7 +177,7 @@ Why it is safe under concurrency:
 
 ## Database
 
-Three tables (`users`, `events`, `bookings`), linked by foreign keys with `ON DELETE RESTRICT`. Money is stored as integer paise. The full schema, the ER diagram and the integrity rules are in [database-design.md](database-design.md).
+Four tables. `users`, `events` and `bookings` are linked by foreign keys with `ON DELETE RESTRICT`. `user_preferences` holds each user's optional Gather Match preferences (at most one row per user, deleted with its user). Money is stored as integer paise. How recommendations are calculated is in [gather-match.md](gather-match.md). The full schema, the ER diagram and the integrity rules are in [database-design.md](database-design.md).
 
 ## Configuration
 

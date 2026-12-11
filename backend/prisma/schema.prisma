@@ -29,8 +29,32 @@ model User {
   createdAt    DateTime  @default(now())
   updatedAt    DateTime  @updatedAt
   bookings     Booking[]
+  preference   UserPreference?
 
   @@map("users")
+}
+
+// Gather Match: what a user wants recommended. Optional and one per user; no row means the
+// user has not personalised Gather yet (or reset it), and recommendations fall back to
+// upcoming events. Budgets are in paise, like Event.priceInPaise; null means no bound.
+model UserPreference {
+  id               String   @id @default(cuid())
+  userId           String   @unique
+  // A JSON array of event category names (validated against EVENT_CATEGORIES), in the
+  // order the user chose them. SQLite has no list columns, and the list is only ever
+  // read and replaced as a whole.
+  interests        Json
+  preferredCity    String?
+  minBudgetInPaise Int?
+  maxBudgetInPaise Int?
+  // true: leave out events outside the budget; false: keep them with a lower score.
+  onlyWithinBudget Boolean  @default(false)
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+  // Preferences are personal settings, not history, so they go with the account.
+  user             User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("user_preferences")
 }
 
 model Event {

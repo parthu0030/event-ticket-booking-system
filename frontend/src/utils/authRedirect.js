@@ -8,15 +8,18 @@ export function loginRedirectState(location, returnState) {
   return { from: `${location.pathname}${location.search}`, ...(returnState && { returnState }) };
 }
 
+const HOME = { to: '/', state: undefined };
+
 // Where to go once signed in. Only paths inside the app are accepted, so router state
-// can never send the user to another site.
-export function getReturnTo(state) {
+// can never send the user to another site. `fallback` is used when there is no valid
+// page to return to (registration passes the Gather Match onboarding here).
+export function getReturnTo(state, fallback = HOME) {
   const from = state?.from;
   const isAppPath = typeof from === 'string' && from.startsWith('/') && !from.startsWith('//') && !from.includes('\\');
   const pathname = isAppPath ? from.split(/[?#]/)[0] : '';
 
   if (!isAppPath || AUTH_PAGES.includes(pathname)) {
-    return { to: '/', state: undefined };
+    return fallback;
   }
   return { to: from, state: state.returnState };
 }

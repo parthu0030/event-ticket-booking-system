@@ -1,4 +1,4 @@
-import { Compass, House, LayoutDashboard, Search, Ticket, UserRound } from 'lucide-react';
+import { Compass, Heart, House, LayoutDashboard, Search, Ticket, UserRound } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { NavLink } from 'react-router';
 import useAuth from '../../hooks/useAuth.js';
@@ -12,6 +12,7 @@ import Wordmark from './Wordmark.jsx';
 const NAV_LINKS = [
   { to: '/', label: 'Home', icon: House, end: true },
   { to: '/events', label: 'Explore events', icon: Compass },
+  { to: '/for-you', label: 'For You', icon: Heart },
   { to: '/my-bookings', label: 'My bookings', icon: Ticket },
 ];
 

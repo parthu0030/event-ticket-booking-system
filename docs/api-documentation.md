@@ -6,6 +6,8 @@ Every example response below was captured from the real API on 2026-12-11 (the s
 
 **Checked against the code for submission (2026-12-11):** all 17 endpoints in the [summary](#endpoint-summary) exist in `backend/src/routes/`, with the access shown. Every one of the 32 status-and-message pairs quoted in this document was found in `backend/src`. The behaviour is covered by the 180 backend tests ([test-report.md](test-report.md#final-run-for-submission)).
 
+**Gather Match (added in Prompt 14, 2026-12-11):** four more endpoints, [described below](#gather-match), bring the total to 21. Their examples were captured the same way, from the real Express app run in-process, but against a throwaway SQLite file that was deleted afterwards. The records shown ("Asha Rao", "Docs Example Jazz Night", "Docs Example Hack Day") were created for that capture. All backend tests, now 262, pass. The algorithm behind the scores is explained in [gather-match.md](gather-match.md).
+
 ## Contents
 
 - [Conventions](#conventions)
@@ -17,6 +19,7 @@ Every example response below was captured from the real API on 2026-12-11 (the s
 - [Events (public)](#events-public)
 - [Events (admin)](#events-admin)
 - [Bookings](#bookings)
+- [Gather Match](#gather-match)
 - [Data shapes](#data-shapes)
 
 ## Conventions
@@ -120,6 +123,10 @@ Protected endpoints accept a JWT in either of two ways. If both are sent, the `A
 | POST | `/events/:id/book` | Signed in | Book tickets |
 | GET | `/bookings/me` | Signed in | The current user's bookings |
 | POST | `/bookings/:id/cancel` | Signed in (owner) | Cancel a booking and restore its seats |
+| GET | `/users/me/preferences` | Signed in (own only) | Gather Match preferences, or empty defaults |
+| PUT | `/users/me/preferences` | Signed in (own only) | Save (replace) Gather Match preferences |
+| DELETE | `/users/me/preferences` | Signed in (own only) | Reset Gather Match preferences |
+| GET | `/events/recommendations` | Signed in | Upcoming events ranked for the caller, with scores and reasons |
 
 ## Health
 
@@ -624,6 +631,259 @@ The booking is never deleted: its `quantity`, `unitPriceInPaise`, `totalPriceInP
 | 403 | `Request origin not allowed` (cookie sent from another origin) |
 | 404 | `Booking not found` (no such booking, or it belongs to another user) |
 | 409 | `This booking is already cancelled` |
+
+## Gather Match
+
+Personalised recommendations for the signed-in user. All four endpoints use the session (cookie or Bearer token) to decide whose data they handle: there is no user id in the path, and a `userId` in a body is ignored. Cookie requests that change data go through the same origin check as every other endpoint. How the scores are calculated is in [gather-match.md](gather-match.md#scoring-formula).
+
+### Preferences object
+
+| Field | Type | Notes |
+| --- | --- | --- |
+| `interests` | string[] | Event [categories](#categories), in the order chosen; duplicates are removed |
+| `preferredCity` | string or null | 2–60 characters, trimmed; `null` means any city |
+| `minBudgetInPaise`, `maxBudgetInPaise` | integer or null | 0 to 10000000 (₹1,00,000); `null` means no bound; the minimum may not exceed the maximum |
+| `onlyWithinBudget` | boolean | `true` leaves out events outside the budget; needs at least one bound |
+| `saved` | boolean | Read only. `false` when the user has no profile (never saved, or reset) |
+| `updatedAt` | date-time or null | Read only |
+
+### `GET /api/users/me/preferences`
+
+Returns the caller's preferences. A user who has not saved any gets the defaults below, not an error.
+
+**200 OK**
+
+```json
+{
+  "success": true,
+  "message": "Preferences retrieved",
+  "data": {
+    "interests": [],
+    "preferredCity": null,
+    "minBudgetInPaise": null,
+    "maxBudgetInPaise": null,
+    "onlyWithinBudget": false,
+    "saved": false,
+    "updatedAt": null
+  }
+}
+```
+
+| Status | `message` |
+| --- | --- |
+| 401 | `Authentication required` |
+
+### `PUT /api/users/me/preferences`
+
+Replaces the caller's preferences (creating the profile the first time). Every field is optional; a field left out is stored as not set, so send the whole profile.
+
+```json
+{
+  "interests": ["Music", "Technology"],
+  "preferredCity": "Mumbai",
+  "minBudgetInPaise": null,
+  "maxBudgetInPaise": 150000,
+  "onlyWithinBudget": false
+}
+```
+
+**200 OK**
+
+```json
+{
+  "success": true,
+  "message": "Preferences saved",
+  "data": {
+    "interests": [
+      "Music",
+      "Technology"
+    ],
+    "preferredCity": "Mumbai",
+    "minBudgetInPaise": null,
+    "maxBudgetInPaise": 150000,
+    "onlyWithinBudget": false,
+    "saved": true,
+    "updatedAt": "2026-12-11T16:13:03.010Z"
+  }
+}
+```
+
+**400 Bad Request** (minimum above maximum)
+
+```json
+{
+  "success": false,
+  "message": "Validation failed",
+  "errors": [
+    {
+      "field": "maxBudgetInPaise",
+      "message": "Minimum budget must not be more than the maximum budget"
+    }
+  ]
+}
+```
+
+| Status | `message` |
+| --- | --- |
+| 400 | `Validation failed`. Possible `errors`: `Minimum budget must not be more than the maximum budget`, `Set a budget before choosing to see only events within it`, `Interests must be from: …`, `Interests must be a list of categories`, `Maximum budget cannot be negative`, `Maximum budget must be a whole number of paise`, `Maximum budget cannot exceed ₹1,00,000` (the same for the minimum), `Preferred city must be text`, `Preferred city must be at least 2 characters`, `Preferred city must be at most 60 characters`, `onlyWithinBudget must be true or false` |
+| 401 | `Authentication required` |
+| 403 | `Request origin not allowed` (cookie sent from another origin) |
+
+### `DELETE /api/users/me/preferences`
+
+Resets Gather Match by deleting the caller's profile. Succeeds when there is nothing to delete.
+
+**200 OK**
+
+```json
+{
+  "success": true,
+  "message": "Preferences reset",
+  "data": {
+    "interests": [],
+    "preferredCity": null,
+    "minBudgetInPaise": null,
+    "maxBudgetInPaise": null,
+    "onlyWithinBudget": false,
+    "saved": false,
+    "updatedAt": null
+  }
+}
+```
+
+### `GET /api/events/recommendations`
+
+Upcoming events ranked for the caller from their saved preferences. Started and sold-out events are never included. With preferences, only events matching at least one of them are returned (and only events inside the budget when `onlyWithinBudget` is `true`). Without preferences, `personalized` is `false` and every bookable upcoming event is returned, soonest first, with empty sections.
+
+- `recommendations` is ranked by `score` (highest first), then date, name and id.
+- `event` is the stored event, unchanged ([Event](#event)).
+- `breakdown` adds up to `score`.
+- `sections` lists event ids for the For You page; an event appears in at most one section, and `total` counts all recommendations matching that section's preference.
+
+**200 OK** (the second recommendation's event is shortened here)
+
+```json
+{
+  "success": true,
+  "message": "Recommendations retrieved",
+  "data": {
+    "personalized": true,
+    "preferences": {
+      "interests": [
+        "Music",
+        "Technology"
+      ],
+      "preferredCity": "Mumbai",
+      "minBudgetInPaise": null,
+      "maxBudgetInPaise": 150000,
+      "onlyWithinBudget": false,
+      "saved": true,
+      "updatedAt": "2026-12-11T16:13:03.010Z"
+    },
+    "scoring": {
+      "maxScore": 100,
+      "weights": {
+        "interest": 40,
+        "city": 25,
+        "budget": 20,
+        "upcoming": 10,
+        "availability": 5
+      }
+    },
+    "recommendations": [
+      {
+        "event": {
+          "id": "cmxj6q5xs0001dirtn6o4xgqd",
+          "code": "DOCS-JAZZ",
+          "name": "Docs Example Jazz Night",
+          "description": "An example event created for the API documentation capture.",
+          "category": "Music",
+          "organizer": "Docs Example Organiser",
+          "venue": "Example Hall",
+          "address": "1 Example Road, Example Nagar",
+          "city": "Mumbai",
+          "date": "2026-12-16T14:30:00.000Z",
+          "priceInPaise": 79900,
+          "totalSeats": 120,
+          "availableSeats": 120,
+          "imageUrl": "https://example.com/docs-example.jpg",
+          "isFeatured": false,
+          "createdAt": "2026-12-11T16:13:02.992Z",
+          "updatedAt": "2026-12-11T16:13:02.992Z"
+        },
+        "score": 100,
+        "breakdown": {
+          "interest": 40,
+          "city": 25,
+          "budget": 20,
+          "upcoming": 10,
+          "availability": 5
+        },
+        "matches": {
+          "interest": true,
+          "city": true,
+          "budget": true
+        },
+        "reasons": [
+          "Matches your interest in Music.",
+          "Happening in your preferred city.",
+          "Fits your budget.",
+          "Happening in the next 7 days."
+        ]
+      },
+      {
+        "event": {
+          "id": "cmxj6q5xt0002dirtqo1kegi1",
+          "name": "Docs Example Hack Day",
+          "…": "the full stored event, as above"
+        },
+        "score": 48,
+        "breakdown": {
+          "interest": 40,
+          "city": 0,
+          "budget": 0,
+          "upcoming": 3,
+          "availability": 5
+        },
+        "matches": {
+          "interest": true,
+          "city": false,
+          "budget": false
+        },
+        "reasons": [
+          "Matches your interest in Technology."
+        ]
+      }
+    ],
+    "sections": {
+      "bestMatches": {
+        "eventIds": [
+          "cmxj6q5xs0001dirtn6o4xgqd",
+          "cmxj6q5xt0002dirtqo1kegi1"
+        ],
+        "total": 2
+      },
+      "interests": {
+        "eventIds": [],
+        "total": 2
+      },
+      "budget": {
+        "eventIds": [],
+        "total": 1
+      },
+      "city": {
+        "eventIds": [],
+        "total": 1
+      }
+    }
+  }
+}
+```
+
+| Status | `message` |
+| --- | --- |
+| 401 | `Authentication required` |
+| 401 | `Invalid or expired token` |
 
 ## Data shapes
 

@@ -7,13 +7,13 @@ This document explains how Gather was built test-first and what evidence of that
 
 ## Red, Green, Refactor as applied here
 
-**Backend features** (authentication, events, search, bookings, cancellation, admin rules, sitemap) were built in this order:
+**Backend features** (authentication, events, search, bookings, cancellation, admin rules, sitemap, Gather Match) were built in this order:
 
 1. **Red.** Write Vitest + Supertest tests that describe the HTTP behaviour: status codes, response bodies, and what the database holds afterwards. Run them before the code exists and record how many fail and why. A test that passes at this point does not count as red evidence; it is recorded as a verification test instead.
 2. **Green.** Write the smallest implementation that makes those tests pass, then run the **whole** suite, not only the new file.
 3. **Refactor.** Improve names, extract helpers or tighten queries with the full suite still green. If a refactor changed behaviour, a test failed and the change was reconsidered. One example is in Phase 10 ([4.7 below](#47-an-event-deleted-while-an-admin-request-is-in-flight)), where a test that modelled a now-impossible sequence was removed, with the reason recorded.
 
-**Frontend logic** used the same loop with Node's built-in test runner. The logic was kept in pure modules: Explore filters and sorting, My bookings filters, the cancellation rule, the post-login redirect, registration password rules, the admin event form model, page metadata, `robots.txt` and image candidates. Those modules were tested first. Pages and components have no automated UI tests; they were checked by hand in a browser against the running API.
+**Frontend logic** used the same loop with Node's built-in test runner. The logic was kept in pure modules: Explore filters and sorting, My bookings filters, the cancellation rule, the post-login redirect, registration password rules, the admin event form model, page metadata, `robots.txt`, image candidates, and the Gather Match preference form and sections. Those modules were tested first. Pages and components have no automated UI tests; they were checked by hand in a browser against the running API.
 
 ## Business rules driven by tests
 
@@ -29,10 +29,12 @@ Each rule below was written as a failing test before the implementation, or, whe
 - The booking belongs to the signed-in user, whatever `userId` the request sends. The ticket price is copied onto the booking.
 - Cancellation is allowed only for the owner's `CONFIRMED` booking of an event that has not started. Another user's booking answers 404. The seats are restored exactly once, even when duplicate requests arrive together, and a failure rolls the whole cancellation back.
 - An event with bookings cannot be deleted, so booking history is never lost.
+- Gather Match preferences belong to the signed-in user only; a `userId` in the request is ignored. Budgets are whole paise, the minimum is never above the maximum, and only real event categories are accepted as interests.
+- Gather Match never recommends a past or sold-out event. Scores follow the documented formula exactly, the ranking is deterministic, and no event appears in two sections.
 
 ## Test coverage by feature
 
-Backend test files (final run: 180 tests, all passing):
+Backend test files (final run: 262 tests, all passing):
 
 | Feature | Test file | Tests |
 | --- | --- | --- |
@@ -43,6 +45,9 @@ Backend test files (final run: 180 tests, all passing):
 | Bookings: booking, history, ownership, cancellation, concurrency, rollback | `bookings.test.js` | 36 |
 | Database persistence and constraints, checked from a separate process | `persistence.test.js` | 5 |
 | Admin creation script | `createAdmin.test.js` | 3 |
+| Gather Match engine: scoring, ranking, exclusions, sections, config validation | `gatherMatch.test.js` | 32 |
+| Gather Match preferences API: validation, persistence, ownership, reset | `preferences.test.js` | 36 |
+| Gather Match recommendations API, with booking still working | `recommendations.test.js` | 14 |
 | API conventions, health, sitemap, test-database guard | `app.test.js`, `health.test.js`, `sitemap.test.js`, `testDatabase.test.js` | 5 + 2 + 7 + 5 |
 
 Line coverage from `npm run test:coverage` (final run), per area of `backend/src`:
@@ -52,13 +57,24 @@ Line coverage from `npm run test:coverage` (final run), per area of `backend/src
 | `services/booking.service.js` | 100 % | 100 % | Booking and cancellation transactions |
 | `services/event.service.js` | 98.24 % | 96.66 % | |
 | `services/auth.service.js` | 93.33 % | 87.5 % | |
-| Controllers, routes, utils | 100 % | 100 % | Every file |
+| `services/preference.service.js`, `services/recommendation.service.js` | 100 % | 100 % | Gather Match |
+| `utils/gatherMatch.js` | 99.06 % | 95.4 % | The Gather Match engine. Lines 100 %. The branches left are defensive: interests that are not a list, an event that has started passed straight to the scorer, and the last tie-break steps |
+| Controllers, routes, other utils, config | 100 % | 100 % | Every file, except `config/env.js` and `config/loadEnv.js` (environment fallbacks) |
 | Validators | 100 % | 80–100 % | |
 | Middleware | 93.75–100 % | 50–100 % | |
 | `server.js` | 0 % | 0 % | Starts the HTTP server; the tests use the Express app in-process, so this file is never loaded |
-| **All files** | **94.76 %** | **91.53 %** | Functions 94.44 %, lines 95.00 % |
+| **All files** | **96.19 %** | **93.67 %** | Functions 96.24 %, lines 96.44 % |
 
-Frontend: 119 tests in 11 files cover the pure logic modules listed above. Coverage is not measured for the frontend.
+Frontend: 148 tests in 12 files cover the pure logic modules listed above. Coverage is not measured for the frontend.
+
+## Gather Match (Prompt 14)
+
+Gather Match was built test-first in the same way. The full record is in [gather-match.md](gather-match.md#test-coverage); in short:
+
+1. **Red.** The three new backend test files were run against the unchanged application. `gatherMatch.test.js` could not load its module. Of the 48 API tests, 46 failed (404 instead of 200, 400 or 401) and 2 passed; those 2 guard existing behaviour and are counted as verification tests. On the frontend, `gatherMatch.test.js` could not load its module and the new redirect-fallback test failed (122 tests, 120 passed, 2 failed).
+2. **Green.** The engine, preferences API, recommendations API and migration were written until the new files passed (79 tests), then the whole suite: 259 backend tests and 148 frontend tests.
+3. **Verification tests.** Coverage then showed three untested defensive branches. Three tests were added for them after the code, so they are not red evidence. Final backend total: 262.
+4. **Refactor.** No separate refactor step is recorded for Gather Match. The scoring weights were in their own validated config file from the first implementation, and later clean-ups (such as a lint fix in the page) were made with both suites green.
 
 ## What the repository can and cannot prove
 

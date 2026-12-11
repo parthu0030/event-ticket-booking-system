@@ -1,7 +1,8 @@
-import { Ticket } from 'lucide-react';
+import { Check, Ticket } from 'lucide-react';
 import { Link } from 'react-router';
 import { availabilityLabel, isPastEvent, isSellingFast, isSoldOut } from '../../utils/events.js';
 import { formatDayAndTime, formatPrice } from '../../utils/format.js';
+import { formatMatchScore, matchScoreLabel } from '../../utils/gatherMatch.js';
 import EventImage from './EventImage.jsx';
 import EventStatusBadge from './EventStatusBadge.jsx';
 
@@ -35,7 +36,35 @@ function Availability({ event }) {
   );
 }
 
-export default function EventCard({ event, variant = 'poster', className = '' }) {
+// Gather Match: the score the API calculated and its first reasons. Never computed here.
+const MAX_REASONS = 2;
+
+function MatchScore({ match }) {
+  return (
+    <span className="absolute top-3 right-3 rounded-full bg-white/95 px-2.5 py-1 text-xs font-semibold text-ink shadow-card">
+      <span aria-hidden="true">
+        {formatMatchScore(match.score, match.maxScore)} <span className="font-medium text-muted">match</span>
+      </span>
+      <span className="sr-only">{matchScoreLabel(match.score, match.maxScore)}.</span>
+    </span>
+  );
+}
+
+function MatchReasons({ reasons }) {
+  return (
+    <ul className="mt-2.5 space-y-1">
+      {reasons.slice(0, MAX_REASONS).map((reason) => (
+        <li key={reason} className="flex gap-1.5 text-xs leading-snug text-neutral-700">
+          <Check aria-hidden="true" className="mt-px size-3.5 shrink-0 text-accent" strokeWidth={2} />
+          {reason}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+// `match` ({ score, maxScore, reasons }) adds the Gather Match score and why it matches.
+export default function EventCard({ event, variant = 'poster', match, className = '' }) {
   const ended = isPastEvent(event);
   const styles = VARIANTS[variant];
 
@@ -54,6 +83,7 @@ export default function EventCard({ event, variant = 'poster', className = '' })
           className={`size-full transition-transform duration-500 group-hover:scale-[1.03] ${ended ? 'grayscale' : ''}`}
         />
         <EventStatusBadge event={event} className="absolute top-3 left-3" />
+        {match && <MatchScore match={match} />}
       </div>
 
       <div className={`flex flex-1 flex-col ${styles.body}`}>
@@ -65,6 +95,7 @@ export default function EventCard({ event, variant = 'poster', className = '' })
           {event.venue}, {event.city}
         </p>
         {variant === 'explore' && <Availability event={event} />}
+        {match?.reasons.length > 0 && <MatchReasons reasons={match.reasons} />}
         <div className="mt-auto flex items-center justify-between gap-2 pt-2.5">
           <p className="shrink-0 text-sm font-medium text-ink">{formatPrice(event.priceInPaise)}</p>
           <p className="min-w-0 truncate rounded-full bg-subtle px-2 py-0.5 text-[11px] font-medium text-muted sm:text-xs">

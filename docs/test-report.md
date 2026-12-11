@@ -9,19 +9,22 @@ This report has two parts:
 
 ## Final run for submission
 
-Run on 2026-12-11 on macOS, Node.js 25.2.1, from a clean working tree at commit `3776ef8`.
+Run again on 2026-12-11 on macOS, Node.js 25.2.1, after Gather Match was added (Prompt 14). The run used the working tree with the Gather Match changes, before they were committed; the last commit was `36760a1`. The booking-workflow row is from the earlier run at commit `3776ef8`.
 
 | Check | Command | Result |
 | --- | --- | --- |
-| Backend tests | `cd backend && npm test` | **180 passed, 0 failed, 0 skipped** (12 files, 8.99 s) |
-| Backend coverage | `cd backend && npm run test:coverage` | 180 passed. Statements **94.76 %**, branches **91.53 %**, functions **94.44 %**, lines **95.00 %** |
-| Backend syntax | `node --check` on every tracked `.js` file in `backend/src` and `backend/prisma` | 36 files, 0 errors. The backend is plain JavaScript and has no build step or lint script |
-| Migrations | `cd backend && npm run db:status` | 2 migrations found, "Database schema is up to date!" |
-| Frontend tests | `cd frontend && npm test` | **119 passed, 0 failed, 0 skipped** (11 files, 38 suites) |
+| Backend tests | `cd backend && npm test` | **262 passed, 0 failed, 0 skipped** (15 files, 10.11 s), nothing on stderr |
+| Backend coverage | `cd backend && npm run test:coverage` | 262 passed. Statements **96.19 %**, branches **93.67 %**, functions **96.24 %**, lines **96.44 %** |
+| Backend syntax | `node --check` on every `.js` file in `backend/src` and `backend/prisma`, tracked or new | 44 files, 0 errors. The backend is plain JavaScript and has no build step or lint script |
+| Migrations | `cd backend && npm run db:status` | 3 migrations found, "Database schema is up to date!" |
+| Schema matches migrations | `npx prisma validate`, then `npx prisma migrate diff --from-migrations prisma/migrations --to-schema prisma/schema.prisma --exit-code` | Schema valid. "No difference detected.", exit code 0 |
+| Frontend tests | `cd frontend && npm test` | **148 passed, 0 failed, 0 skipped** (12 files, 48 suites) |
 | Frontend lint | `cd frontend && npm run lint` | Oxlint, exit code 0 |
-| Frontend build | `cd frontend && npm run build` | Exit code 0. JS 464.20 kB (145.01 kB gzip), CSS 47.89 kB (9.34 kB gzip) |
+| Frontend build | `cd frontend && npm run build` | Exit code 0, no warnings. JS 485.81 kB (151.09 kB gzip), CSS 49.92 kB (9.64 kB gzip) |
+| Dependencies | `npm audit` in `backend/` and `frontend/` | 0 vulnerabilities in each |
 | API health | `curl http://localhost:4000/api/health` | `200`, `"status":"ok","database":"connected"` |
-| Booking workflow against the running API | A throwaway customer, created and deleted by a script | 13 of 13 checks passed (below) |
+| Booking workflow against the running API | A throwaway customer, created and deleted by a script (at commit `3776ef8`) | 13 of 13 checks passed (below) |
+| Gather Match against the running API | Two throwaway customers, created and deleted by a script | 35 of 35 checks passed, including booking and cancelling a recommended event ([Phase 14](#phase-14-gather-match)) |
 
 **Known failures:** none. **Skipped tests:** none.
 
@@ -72,7 +75,7 @@ All tests below are in `backend/tests/` and ran in the final run above. They go 
 ### Remaining limitations of the tests
 
 - **Concurrency runs on SQLite only.** SQLite serialises writes, so the concurrency tests show the conditional updates are correct under that model. They do not prove behaviour on a database with row-level locking (PostgreSQL, MySQL), which the project does not use.
-- **No automated UI tests.** The frontend's 119 tests cover its pure logic: filters, sorting, form validation, redirects, page metadata, `robots.txt` and image sizes. Pages and flows were checked by hand in a browser against the running API, in each phase below and in [ui-ux-audit.md](ui-ux-audit.md). No browser-testing framework was added.
+- **No automated UI tests.** The frontend's 148 tests cover its pure logic: filters, sorting, form validation, redirects, page metadata, `robots.txt`, image sizes, and the Gather Match preference form and sections. Pages and flows were checked by hand in a browser against the running API, in each phase below and in [ui-ux-audit.md](ui-ux-audit.md). No browser-testing framework was added.
 - **Coverage is for the backend only.** The frontend test runner (`node --test`) is not set up to measure coverage.
 - **Some red runs are recorded only in this document and the AI conversation history**, not as separate commits. Each commit contains a feature's tests together with its implementation ([tdd-evidence.md](tdd-evidence.md#what-the-repository-can-and-cannot-prove)).
 
@@ -101,7 +104,7 @@ npm test          # Explore, My bookings and admin logic, registration rules, ca
 
 ## Summary
 
-Latest full run: **12 test files, 180 tests, 180 passed, 0 failed, 0 skipped** (2026-12-11, 8.99 s; see [Final run for submission](#final-run-for-submission)). Coverage: 94.76 % of statements, 91.53 % of branches, 94.44 % of functions, 95.00 % of lines.
+Latest full run: **15 test files, 262 tests, 262 passed, 0 failed, 0 skipped** (2026-12-11, 10.11 s; see [Final run for submission](#final-run-for-submission)). Coverage: 96.19 % of statements, 93.67 % of branches, 96.24 % of functions, 96.44 % of lines.
 
 | Test file | Feature | Tests | Passed | Failed |
 | --- | --- | --- | --- | --- |
@@ -117,9 +120,12 @@ Latest full run: **12 test files, 180 tests, 180 passed, 0 failed, 0 skipped** (
 | `tests/persistence.test.js` | Data read back by a separate process, database constraints | 5 | 5 | 0 |
 | `tests/testDatabase.test.js` | The guard that keeps tests on `test.db` | 5 | 5 | 0 |
 | `tests/sitemap.test.js` | `GET /api/sitemap.xml`: public pages and upcoming events only, XML escaping, caching | 7 | 7 | 0 |
-| **Total** | | **180** | **180** | **0** |
+| `tests/gatherMatch.test.js` | Gather Match engine: config validation, each score component, upcoming tiers, exclusions, ranking and tie-breaks, strict budget, incomplete profiles, sections | 32 | 32 | 0 |
+| `tests/preferences.test.js` | `GET`, `PUT` and `DELETE /api/users/me/preferences`: sign-in, origin check, validation, persistence, ownership, reset | 36 | 36 | 0 |
+| `tests/recommendations.test.js` | `GET /api/events/recommendations` on stored events and preferences; existing event routes and booking still work | 14 | 14 | 0 |
+| **Total** | | **262** | **262** | **0** |
 
-Frontend: **11 test files, 119 tests, 119 passed, 0 failed** (Node's built-in test runner): `frontend/src/pages/authValidation.test.js` (4, the registration password rules), `frontend/src/utils/exploreFilters.test.js` (26, the Explore page's filter and sort logic), `frontend/src/utils/authRedirect.test.js` (8, where to go after logging in), `frontend/src/utils/bookingFilters.test.js` (17, My bookings filters, counts and sorting), `frontend/src/components/bookings/bookingRules.test.js` (3, when the Cancel button shows), `frontend/src/utils/adminEvents.test.js` (21, the admin events list and overview figures) `frontend/src/components/admin/eventFormModel.test.js` (17, the admin event form and add-seats validation), `frontend/src/utils/format.test.js` (2, times that do not break across lines), `frontend/src/utils/seo.test.js` (13, page titles, descriptions and structured data built only from real event fields), `frontend/src/utils/robots.test.js` (5, robots.txt) and `frontend/src/utils/images.test.js` (3, responsive image candidates). The rest of the frontend was checked with Oxlint, a production build and manual checks in a browser against the running API. Those results are in [Phase 4](#phase-4-frontend-verification), [Phase 5](#phase-5-homepage-and-event-discovery-verification), [Phase 6](#phase-6-explore-events-page), [Phase 7](#phase-7-authentication-and-sessions), [Phase 8](#phase-8-booking-management) [Phase 9](#phase-9-admin-dashboard-and-event-management), [Phase 10](#phase-10-tdd-verification-and-backend-quality-audit) and [Phase 11](#phase-11-uiux-responsiveness-seo-and-performance).
+Frontend: **12 test files, 148 tests, 148 passed, 0 failed** (Node's built-in test runner): `frontend/src/pages/authValidation.test.js` (4, the registration password rules), `frontend/src/utils/exploreFilters.test.js` (26, the Explore page's filter and sort logic), `frontend/src/utils/authRedirect.test.js` (10, where to go after logging in or registering), `frontend/src/utils/bookingFilters.test.js` (17, My bookings filters, counts and sorting), `frontend/src/components/bookings/bookingRules.test.js` (3, when the Cancel button shows), `frontend/src/utils/adminEvents.test.js` (21, the admin events list and overview figures) `frontend/src/components/admin/eventFormModel.test.js` (17, the admin event form and add-seats validation), `frontend/src/utils/format.test.js` (2, times that do not break across lines), `frontend/src/utils/seo.test.js` (13, page titles, descriptions and structured data built only from real event fields), `frontend/src/utils/robots.test.js` (5, robots.txt), `frontend/src/utils/images.test.js` (3, responsive image candidates) and `frontend/src/utils/gatherMatch.test.js` (27, the Gather Match preference form, its validation and the recommendation sections). The rest of the frontend was checked with Oxlint, a production build and manual checks in a browser against the running API. Those results are in [Phase 4](#phase-4-frontend-verification), [Phase 5](#phase-5-homepage-and-event-discovery-verification), [Phase 6](#phase-6-explore-events-page), [Phase 7](#phase-7-authentication-and-sessions), [Phase 8](#phase-8-booking-management) [Phase 9](#phase-9-admin-dashboard-and-event-management), [Phase 10](#phase-10-tdd-verification-and-backend-quality-audit), [Phase 11](#phase-11-uiux-responsiveness-seo-and-performance) and [Phase 14](#phase-14-gather-match).
 
 ### Red-green history
 
@@ -175,6 +181,10 @@ Each backend feature followed Red-Green-Refactor. The failing tests were written
 | Responsive images green (frontend) | 2 passed |
 | 800 w image candidate red (frontend) | 1 failed, 2 passed (images file) |
 | 800 w image candidate green (frontend) | 3 passed; 119 passed (whole frontend suite) |
+| Gather Match red | Engine test file could not load its module; 46 failed, 2 passed (the 48 API tests) |
+| Gather Match green | 79 passed (the 3 new files); 259 passed (full suite) |
+| Gather Match logic red (frontend) | 1 failed, 120 passed; the Gather Match test file could not load its module |
+| Gather Match logic green (frontend) | 148 passed (whole frontend suite) |
 
 ## Phase 1: API foundation (TDD record)
 
@@ -803,3 +813,61 @@ Checked on 2026-12-11. The full audit is in [ui-ux-audit.md](ui-ux-audit.md): th
 ### Clean-up after the checks
 
 The 3 throwaway accounts and their 3 bookings were deleted, and the 2 seats held by the one confirmed booking were given back. Afterwards the development database had 1 user, 19 events and 0 bookings, and every event had all its seats available.
+
+## Phase 14: Gather Match
+
+Checked on 2026-12-11. Gather Match is personalised, rule-based event discovery: saved preferences (interests, city, budget) and ranked recommendations with explanations. The design, the formula, the full test-first record and the limitations are in [gather-match.md](gather-match.md).
+
+### Red and green
+
+- **Backend red:** `gatherMatch.test.js` could not load its module. Of the 48 API tests, 46 failed (404 where 200, 400 or 401 was expected) and 2 passed. The 2 guard existing behaviour (event details and search still work; there is no route taking another user's id), so they count as verification tests.
+- **Backend green:** 79 passed in the 3 new files, then 259 in the full suite. Three verification tests were added afterwards for defensive branches that coverage showed untested: 262.
+- **Frontend red:** 122 tests, 120 passed, 2 failed. The Gather Match logic file could not load its module, and the new "uses the fallback destination when nothing was remembered" test failed.
+- **Frontend green:** 148 passed.
+- **Migration:** `20261211155744_add_user_preferences` adds the `user_preferences` table only. It was first tested on a copy of the development database, then applied with `prisma migrate deploy`. No data was reset or deleted.
+
+### Build and static checks
+
+| Check | Result |
+| --- | --- |
+| Backend `npm test` | 262/262 passed, 0 skipped (15 files, 10.11 s) |
+| Backend coverage | Statements 96.19 %, branches 93.67 %, functions 96.24 %, lines 96.44 % |
+| Frontend `npm test` | 148/148 passed (12 files, 48 suites) |
+| `npm run lint` (Oxlint) | Exit code 0 |
+| `npm run build` | Exit code 0, no warnings. Main JS 485.81 kB (151.09 kB gzip), up from 464.20 kB (145.01 kB gzip); CSS 49.92 kB (9.64 kB gzip) |
+| `npm run db:status` | 3 migrations, "Database schema is up to date!" |
+| `prisma migrate diff` (migrations against schema) | "No difference detected." |
+
+### Checks against the running API
+
+A script registered two throwaway customers and ran 35 checks against the running API and the development database's real events. The first run had 34 passes and 1 failure: check 22 ("no invented metrics") was a false positive, because its pattern `/rating/` matched the word "celebrating" in an event description. The check was narrowed to JSON keys and the whole script was run again: **35 of 35 passed**. The checks covered:
+
+- sign-in required (401) for preferences and recommendations
+- the unpersonalised list, equal to every bookable upcoming event (18), with the past event left out
+- validation (minimum above maximum, unknown interest) and the cross-site origin check (403)
+- persistence of preferences for that user only
+- every score equal to an independent recalculation of the formula, and every breakdown adding up to its score
+- ranking highest first; no event repeated across sections
+- every recommended event an unchanged database row; no account details or invented metrics in the response
+- isolation between the two users, including a forged `userId`
+- the strict budget option
+- event details and search still working, and booking the top recommendation (seats 80 → 79) and cancelling it (seats restored)
+- reset falling back to the unpersonalised list
+
+### Flows checked in the browser
+
+In the in-app browser at desktop width, 768 px and 375 px, with a throwaway account:
+
+- Signed out, `/for-you` explains Gather Match and offers log in and registration.
+- Registering opens the optional welcome form on `/for-you`.
+- A budget error appears on the right field and moves focus to it.
+- Saving updates the recommendations without a page reload; scores and reasons match the formula.
+- **Edit preferences** moves focus to the form; **Reset preferences** returns to "Coming up next".
+- Preferences saved on the Profile page drive `/for-you`.
+- A recommendation card opens the existing event page with its booking panel.
+- The homepage band links to `/for-you`, and "For You" is in the navigation.
+- No horizontal overflow at any width; no console errors or React warnings; every API request answered 2xx.
+
+### Clean-up after the checks
+
+The throwaway accounts and their preferences were deleted. The script's one booking was cancelled during the checks and deleted with its account. Afterwards the development database had 2 users, 19 events, 1 booking and 0 saved preferences, the same as before this phase, and every event's available seats matched the baseline (7,029 in total).

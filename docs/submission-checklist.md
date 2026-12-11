@@ -1,6 +1,8 @@
 # Submission checklist
 
-Each assessment requirement, its status, and how it was checked. The checks ran on 2026-12-11 against commit `3776ef8`, and were run again in the final audit ([final-quality-audit.md](final-quality-audit.md)), which also tested every user journey against the running app. Since that commit, only documentation, screenshots and the `prompts/` folder have changed. No application code changed, which was confirmed with `git diff HEAD` on `backend/src`, `backend/prisma`, `frontend/src` and both `package.json` files.
+Each assessment requirement, its status, and how it was checked. The checks first ran on 2026-12-11 against commit `3776ef8`, and were run again in the final audit ([final-quality-audit.md](final-quality-audit.md)), which also tested every user journey against the running app.
+
+Gather Match (Prompt 14) was added afterwards and changed application code. The tests, coverage, lint, build, migration and dependency checks were then run again, on 2026-12-11, on the working tree with the Gather Match changes; the numbers below are from that run ([test-report.md](test-report.md#final-run-for-submission)). Booking, cancellation, event details and search were re-checked against the running API, and the Gather Match pages in the browser ([Phase 14](test-report.md#phase-14-gather-match)). The other browser journeys (admin pages, My bookings) were not repeated by hand after Gather Match; their API tests all pass.
 
 **Key:** ✅ done and checked · ⚠️ partly done, or needs the author · ❌ not done
 
@@ -9,6 +11,7 @@ Each assessment requirement, its status, and how it was checked. The checks ran 
 | Area | Status |
 | --- | --- |
 | Backend API, database, auth, events, booking, cancellation | ✅ |
+| Gather Match (personalised, rule-based recommendations) | ✅ ([gather-match.md](gather-match.md)) |
 | Tests and TDD evidence | ✅ (with the limits in [tdd-evidence.md](tdd-evidence.md#what-the-repository-can-and-cannot-prove)) |
 | Frontend | ✅ |
 | Documentation and screenshots | ✅ |
@@ -20,8 +23,8 @@ Each assessment requirement, its status, and how it was checked. The checks ran 
 
 | Requirement | Status | How it was checked |
 | --- | --- | --- |
-| REST API with the 11 required endpoints | ✅ | Each endpoint was found in `backend/src/routes`. All 180 backend tests pass |
-| Persistent database | ✅ | SQLite through Prisma. `npm run db:status` reports 2 migrations, "Database schema is up to date!". `tests/persistence.test.js` checks that a user, event and booking made through the API are still there, with their links, for a new process, and that the database's own constraints hold |
+| REST API with the 11 required endpoints | ✅ | Each endpoint was found in `backend/src/routes`. All 262 backend tests pass. Gather Match adds 4 more endpoints |
+| Persistent database | ✅ | SQLite through Prisma. `npm run db:status` reports 3 migrations, "Database schema is up to date!", and `prisma migrate diff` finds no difference between the migrations and the schema. `tests/persistence.test.js` checks that a user, event and booking made through the API are still there, with their links, for a new process, and that the database's own constraints hold |
 | Registration and login | ✅ | `tests/auth.test.js`. In the API workflow check, registering with `role: "ADMIN"` in the body still created a `USER` |
 | JWT authentication | ✅ | `tests/session.test.js` (HttpOnly cookie, Bearer header, origin check), `tests/authorization.test.js` (malformed and expired tokens) and `tests/auth.test.js` (invalid token) |
 | Admin-only routes | ✅ | `tests/authorization.test.js`. In the workflow check, a customer creating an event got 403 |
@@ -33,7 +36,7 @@ Each assessment requirement, its status, and how it was checked. The checks ran 
 | Cancellation restores seats exactly once | ✅ | `tests/bookings.test.js`. In the workflow check, cancelling restored the seats from 78 to 80, and a second cancel got 409 |
 | Users cannot cancel other users' bookings | ✅ | `tests/bookings.test.js`: the answer is 404, so the booking's existence is not revealed |
 | Add seats (admin) | ✅ | `tests/events.test.js`, including the 100,000-seat ceiling |
-| Validation and error messages | ✅ | All 32 status and message pairs in [api-documentation.md](api-documentation.md) were found in `backend/src` |
+| Validation and error messages | ✅ | All 32 status and message pairs in [api-documentation.md](api-documentation.md) were found in `backend/src`. The messages in its Gather Match section were checked the same way |
 | Health check | ✅ | `GET /api/health` answered 200 with `"database":"connected"` |
 
 Each business rule is mapped to its tests in [test-report.md](test-report.md#key-business-rules-and-the-tests-that-cover-them).
@@ -42,12 +45,12 @@ Each business rule is mapped to its tests in [test-report.md](test-report.md#key
 
 | Requirement | Status | How it was checked |
 | --- | --- | --- |
-| Backend tests pass | ✅ | `npm test` in `backend/`: **180 passed, 0 failed, 0 skipped**, 12 files, 8.99 s |
-| Backend coverage | ✅ | `npm run test:coverage`: statements 94.76 %, branches 91.53 %, functions 94.44 %, lines 95.00 % |
-| Frontend tests pass | ✅ | `npm test` in `frontend/`: **119 passed, 0 failed**, 11 files, 38 suites |
+| Backend tests pass | ✅ | `npm test` in `backend/`: **262 passed, 0 failed, 0 skipped**, 15 files, 10.11 s |
+| Backend coverage | ✅ | `npm run test:coverage`: statements 96.19 %, branches 93.67 %, functions 96.24 %, lines 96.44 % |
+| Frontend tests pass | ✅ | `npm test` in `frontend/`: **148 passed, 0 failed**, 12 files, 48 suites |
 | Tests use a real, separate database | ✅ | Tests run against `test.db`, reset before each test. A guard refuses to reset any other file ([testing-strategy.md](testing-strategy.md)) |
 | Red-Green-Refactor evidence | ✅ | The red runs of each phase are recorded in [test-report.md](test-report.md#red-green-history) and in the AI conversation history |
-| Commit history shows TDD | ⚠️ | The 9 commits are one per phase, so each holds both tests and code, and the history does not show red states on its own. This is explained in [tdd-evidence.md](tdd-evidence.md#what-the-repository-can-and-cannot-prove). History was not rewritten |
+| Commit history shows TDD | ⚠️ | The commits are one per phase, so each holds both tests and code, and the history does not show red states on its own. This is explained in [tdd-evidence.md](tdd-evidence.md#what-the-repository-can-and-cannot-prove). History was not rewritten |
 | UI tests | ❌ | There are no browser or component tests. The UI was checked by hand in a browser ([ui-ux-audit.md](ui-ux-audit.md)) |
 
 ## Frontend
@@ -59,9 +62,10 @@ Each business rule is mapped to its tests in [test-report.md](test-report.md#key
 | Login and registration | ✅ | Checked in the browser, and in screenshots 04–05 |
 | Booking and My bookings | ✅ | Checked in the browser with a throwaway account, and in screenshot 06 |
 | Admin dashboard and event management | ✅ | Checked in the browser, and in screenshots 07–08 |
+| Gather Match page (`/for-you`) | ✅ | Checked in the browser with a throwaway account at desktop width, 768 px and 375 px ([test-report.md](test-report.md#phase-14-gather-match)). No screenshot was added |
 | Responsive layout | ✅ | Checked by hand at 1920, 1440, 1024, 768, 390 and 360 px ([ui-ux-audit.md](ui-ux-audit.md)), and in screenshots 09–10 |
 | Lint | ✅ | `npm run lint`: exit 0 |
-| Production build | ✅ | `npm run build`: exit 0. JavaScript 464.20 kB (145.01 kB gzipped), CSS 47.89 kB (9.34 kB gzipped). A build is not a deployment |
+| Production build | ✅ | `npm run build`: exit 0, no warnings. JavaScript 485.81 kB (151.09 kB gzipped), CSS 49.92 kB (9.64 kB gzipped). A build is not a deployment |
 
 ## Documentation
 
@@ -70,6 +74,7 @@ Each business rule is mapped to its tests in [test-report.md](test-report.md#key
 | README with setup steps | ✅ | [README.md](../README.md#installation-and-setup), using the real npm scripts |
 | API documentation | ✅ | [api-documentation.md](api-documentation.md), and a summary table in the README |
 | Database design | ✅ | [database-design.md](database-design.md), with an ER diagram |
+| Gather Match | ✅ | [gather-match.md](gather-match.md): journey, data model, algorithm, formula, APIs, privacy, tests, limitations |
 | Architecture | ✅ | [architecture.md](architecture.md) |
 | Test report | ✅ | [test-report.md](test-report.md) |
 | Testing strategy | ✅ | [testing-strategy.md](testing-strategy.md) |
@@ -92,9 +97,10 @@ Each business rule is mapped to its tests in [test-report.md](test-report.md#key
 | Requirement | Status | Detail |
 | --- | --- | --- |
 | No secrets committed | ✅ | No `.env`, database or build output is tracked. `.gitignore` covers `.env*` (except `.env.example`), `*.db`, `node_modules`, `dist`, `coverage`, logs and `.DS_Store` |
-| AI co-author attribution | ✅ | All 9 commits end with `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>` |
+| AI co-author attribution | ✅ | All 11 commits end with `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>` |
 | History preserved | ✅ | No rebase, amend or date change |
 | Prompt 12 and 13 changes committed | ✅ | Committed together in one commit on top of the existing history, with the AI co-author trailer |
+| Gather Match changes committed | ⚠️ | Not yet. The Prompt 14 changes are in the working tree only, waiting for the author's approval to commit and push |
 | Public GitHub repository | ✅ | <https://github.com/parthu0030/event-ticket-booking-system>, created new for this assessment and pushed with the author's approval. The README, screenshots and diagrams were checked on GitHub ([final-quality-audit.md](final-quality-audit.md#13-github-repository-status)) |
 | Large files | ✅ | The largest file is the main export, at 24.6 MB. That is under GitHub's 50 MB warning and 100 MB limit |
 
@@ -112,5 +118,6 @@ These are stated in the README and are not hidden:
 ## Before submitting
 
 1. Write the three ✍️ parts of "My AI Usage" in the README.
-2. Optionally, export the main session again after the final prompt ends, redact it the same way, and replace `prompts/01-gather-main-session.zip`.
-3. Commit and push those changes to the GitHub repository.
+2. Commit and push the Gather Match (Prompt 14) changes.
+3. Optionally, export the main session again after the final prompt ends, redact it the same way, and replace `prompts/01-gather-main-session.zip`.
+4. Commit and push those changes to the GitHub repository.

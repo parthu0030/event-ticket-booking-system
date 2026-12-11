@@ -8,6 +8,7 @@ import AuthLayout from './layouts/AuthLayout.jsx';
 import MainLayout from './layouts/MainLayout.jsx';
 import EventDetailsPage from './pages/EventDetailsPage.jsx';
 import ExploreEventsPage from './pages/ExploreEventsPage.jsx';
+import ForYouPage from './pages/ForYouPage.jsx';
 import HomePage from './pages/HomePage.jsx';
 import InfoPage from './pages/InfoPage.jsx';
 import LoginPage from './pages/LoginPage.jsx';
@@ -39,6 +40,8 @@ export default function App() {
           <Route index element={<HomePage />} />
           <Route path="events" element={<ExploreEventsPage />} />
           <Route path="events/:eventId" element={<EventDetailsPage />} />
+          {/* Gather Match. Signed-out visitors see how it works and are invited to log in. */}
+          <Route path="for-you" element={<ForYouPage />} />
           <Route path="about" element={<InfoPage page="about" />} />
           <Route path="contact" element={<InfoPage page="contact" />} />
           <Route path="terms" element={<InfoPage page="terms" />} />
