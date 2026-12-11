@@ -1,240 +1,483 @@
 # Gather: Event Ticket Booking System
 
-Gather is a full-stack event ticket booking system built for the Incubyte technical assessment. People browse and search upcoming events, book tickets and cancel bookings. Administrators create and manage events and their seat capacity.
+Gather is a full-stack event ticket booking system built for the **Incubyte TDD Kata assessment**. Visitors browse and search upcoming events. Signed-in customers book tickets and cancel their bookings. Administrators create, edit and delete events and manage seat capacity. Seat counts stay correct even when many people book at the same moment.
 
-> **Project status: backend and frontend implemented and verified locally.**
-> The backend has 116 passing tests (Vitest + Supertest). The frontend has 54 passing unit tests for the Explore and My bookings filter and sort logic, the cancellation rule and the post-login redirect, builds and lints cleanly, and was checked end to end in the browser against the real API. See [docs/TEST_REPORT.md](docs/TEST_REPORT.md).
-> There is no payment step: a booking is confirmed as soon as seats are reserved.
+![Gather homepage](screenshots/01-home.png)
 
-| Area | Status |
-| --- | --- |
-| Project structure, tooling and scripts | Done |
-| Database schema and migrations (`User`, `Event`, `Booking`) | Done |
-| Authentication: register, login, JWT, `USER`/`ADMIN` roles | Done (tested) |
-| Events: listing, search and filters, cities, event details | Done (tested) |
-| Admin dashboard: overview, manage events, create, edit, delete, add seats | Done (tested) |
-| Booking and cancellation in database transactions | Done (tested, including concurrent requests) |
-| Frontend: all pages connected to the API | Done (verified manually) |
+> **Status (verified locally on 2026-12-11):**
+> - The REST API, SQLite database and React frontend are implemented and connected.
+> - **Backend:** 180/180 tests pass (Vitest + Supertest), 94.76 % statement coverage.
+> - **Frontend:** 119/119 logic tests pass; lint and production build succeed.
+> - There is **no payment step**: a booking is confirmed as soon as the seats are reserved.
+> - The project runs locally and has not been deployed. Details: [docs/test-report.md](docs/test-report.md).
+
+## Contents
+
+- [Objectives](#objectives)
+- [Features](#features)
+- [Technology stack](#technology-stack)
+- [Architecture](#architecture)
+- [Database design](#database-design)
+- [Installation and setup](#installation-and-setup)
+- [API documentation](#api-documentation)
+- [Screenshots](#screenshots)
+- [Project structure](#project-structure)
+- [Testing](#testing)
+- [Known limitations](#known-limitations)
+- [Documentation](#documentation)
+- [My AI Usage](#my-ai-usage)
+
+## Objectives
+
+1. Provide the required REST API: registration and login with JWT, event management for admins, event search, ticket booking and cancellation.
+2. Keep seat availability correct at all times: no overselling under concurrent requests, and seats restored exactly once on cancellation.
+3. Build every backend rule test-first (Red → Green → Refactor), with the tests running against a real database.
+4. Provide a responsive web frontend that uses only the real API.
+5. Document the system honestly, including what is not built.
 
 ## Features
 
-**Everyone**
+| Feature | Status | Notes |
+| --- | --- | --- |
+| User registration and login | ✅ Done, tested | Validation, bcrypt hashing, the same error for an unknown email and a wrong password. Public sign-up always creates a `USER` |
+| JWT authentication | ✅ Done, tested | HS256 JWT in an HttpOnly, SameSite=Lax cookie (Secure in production). `Authorization: Bearer` is also accepted for API clients. Origin check against cross-site request forgery |
+| Roles and admin authorisation | ✅ Done, tested | `USER` and `ADMIN`. The role is re-read from the database on every request. The first admin is created with `npm run db:create-admin` |
+| Event discovery | ✅ Done | Homepage with a featured carousel, categories, popular events, upcoming events and cities |
+| Event search and filtering | ✅ Done, tested | Text, category, city, date range and price range (`GET /api/events/search`). The Explore page adds sorting and Load more |
+| Event details | ✅ Done | Date, venue, address, organizer, description, price, live seat availability |
+| Ticket booking | ✅ Done, tested | 1–10 tickets, upcoming events only, never more than the seats left. One transaction with a conditional seat decrement |
+| Booking cancellation | ✅ Done, tested | Own `CONFIRMED` bookings of events that have not started. Seats restored exactly once; the booking is kept as `CANCELLED` |
+| Seat availability management | ✅ Done, tested | Admins add seats (up to 100,000 in total). Seat counts change only through bookings, cancellations and add-seats |
+| My bookings | ✅ Done | Status filters with counts, sorting, booking details, cancel with confirmation |
+| Admin dashboard | ✅ Done | Overview figures, a Manage events table with search, filters, sorting and paging |
+| Event creation, editing and deletion | ✅ Done, tested | Field validation that mirrors the API. Unique event codes (case-insensitive). Events with bookings cannot be deleted |
+| Responsive frontend | ✅ Done, checked by hand | Checked at 1920, 1440, 1024, 768, 390 and 360 px, keyboard and contrast included ([docs/ui-ux-audit.md](docs/ui-ux-audit.md)) |
+| Payments | ❌ Not built | Bookings are free reservations; the UI says so |
+| Admin list of all bookings | ❌ Not built | There is no admin bookings endpoint, so the overview shows tickets booked (from seat counts) but not the number of bookings |
+| Login rate limiting, password reset, email verification | ❌ Not built | See [Known limitations](#known-limitations) |
 
-- Homepage with:
-  - a featured-events carousel
-  - category tiles with live counts
-  - a "Popular right now" rail, ranked by tickets booked; until at least 4 events have bookings it shows the featured events instead
-  - upcoming events with quick date and category filters
-  - city tiles with real event counts
-- Search dialog in the header with live results as you type, keyboard navigation, and the `/` and Ctrl/⌘ + K shortcuts.
-- Explore page with:
-  - search and category tabs
-  - filters for city, date (presets, a single date or a range), minimum and maximum price, and category, with **Apply filters** and **Clear all**
-  - removable filter chips
-  - sorting (recommended, date, price)
-  - **Load more**
-  - loading, empty and error states
-- Event details: date and time, venue and address, organizer, description, price, seat availability and booking rules.
-- City picker in the header, built from the cities that have upcoming events. It never asks for the device's location.
+## Technology stack
 
-**Accounts**
+Only what the project actually uses (from the `package.json` files):
 
-- Register (full name, email, password and confirmation) and log in, with field-level validation, loading states and clear errors. A failed login never says whether the email is registered.
-- The session lives in an HttpOnly cookie, survives reloads and browser restarts until the token expires (1 day by default), and stays in step across open tabs. Log out from the account menu or the profile page.
-- Pages that need an account send visitors to log in and bring them back afterwards. "Log in to book" keeps the chosen ticket quantity, and the booking is made only when the user confirms it again.
-
-**Signed-in users**
-
-- Book 1–10 tickets per booking, never more than the seats left. Past and sold-out events cannot be booked.
-- My bookings (`/my-bookings`): every booking with its status, filtered by upcoming events, past events, confirmed or cancelled (with real counts) and sorted by newest, oldest or upcoming event. A details view shows the booking ID, event, venue and address, tickets, price per ticket, total and timestamps.
-- Cancel a confirmed booking for an event that has not started, after a confirmation step. The seats go back on sale at once, and the booking stays in the history as cancelled with its original price and quantity. Customers can only see and cancel their own bookings.
-
-**Administrators**
-
-- A separate admin area at `/admin` with its own sidebar (a drawer on phones): Overview, Manage events, Create event, Back to website and Log out.
-- Overview figures read from the event records: total, upcoming and past events, seats available and tickets booked. The API has no admin bookings endpoint, so the number of bookings is shown as not available rather than estimated.
-- Manage events: a table (cards on phones) with image, name, code, category, date, venue, price, seats available and status, plus search by name or code, category and date filters, status chips, sorting and paging, all kept in the URL.
-- Create and edit events, with a separate date and start time and field-level validation that mirrors the API. Editing sends only the fields that changed; a code already in use is reported on the code field.
-- Add seats (whole numbers, total capacity up to 100,000). Delete an event after a confirmation that shows its details. Events that have bookings, even cancelled ones, cannot be deleted, so booking history is preserved.
-
-Public registration always creates a `USER`, Gather's customer role. Administrators are created from the command line (see [Create an admin account](#3-create-an-admin-account)). Admin pages are hidden from customers, and every admin endpoint also checks the role on the server.
-
-## Tech stack
-
-| Layer | Technology |
+| Area | Technologies |
 | --- | --- |
-| Frontend | React 19, Vite 8, JavaScript, Tailwind CSS 4, React Router 8, Axios, Lucide React |
-| Backend | Node.js, Express 5, JavaScript (ES Modules), Zod 4, JWT (jsonwebtoken), bcrypt |
-| Database | SQLite through Prisma ORM 7 (`@prisma/adapter-better-sqlite3`) |
-| Testing | Vitest 4, Supertest |
+| **Frontend** | React 19, Vite 8, React Router 8, Axios, Tailwind CSS 4 (`@tailwindcss/vite`), Lucide React icons. JavaScript (ES modules) |
+| **Backend** | Node.js (22.12 or newer), Express 5, Zod 4 for validation, `cors`. JavaScript (ES modules) |
+| **Database** | SQLite, a file database, through Prisma ORM 7 with the `@prisma/adapter-better-sqlite3` driver adapter, plus Prisma Migrate |
+| **Authentication** | `jsonwebtoken` (HS256 JWT), `bcrypt` password hashing, HttpOnly session cookie |
+| **Testing** | Vitest 4, Supertest 7, `@vitest/coverage-v8` (backend); Node's built-in `node:test` runner (frontend) |
+| **Development tools** | npm, Oxlint (frontend lint), Prisma CLI and Prisma Studio, `node --watch`, Git |
 
-## Repository structure
+## Architecture
 
+```mermaid
+flowchart LR
+    B["Browser<br/>React SPA (Vite)"] -- "JSON over HTTP<br/>HttpOnly session cookie" --> API
+    subgraph API["Express API /api"]
+        direction TB
+        RT["Routes"] --> MW["Middleware<br/>authenticate · authorize · validate (Zod) · origin check"]
+        MW --> CT["Controllers<br/>(HTTP only)"]
+        CT --> SV["Services<br/>(business rules, transactions)"]
+    end
+    SV -- "Prisma Client" --> DB[("SQLite<br/>dev.db")]
 ```
-event-ticket-booking-system/
-├── backend/        Express API, Prisma schema and migrations, scripts, tests
-├── frontend/       React + Vite web client
-├── docs/           API, database and test documentation
-├── prompts/        Complete, unmodified AI conversation exports
-├── screenshots/    Application screenshots
-├── README.md
-└── .gitignore
+
+- **Frontend.**
+  - Pages (`src/pages`) use feature components and load data only through `src/services` (one Axios instance with `withCredentials`).
+  - Auth, city and toast state live in React contexts.
+  - Route guards (`ProtectedRoute`, `AdminRoute`) only decide what to show. The API enforces every rule.
+  - Business logic, such as filters and form models, lives in pure modules with unit tests.
+- **Backend.**
+  - **Routes** map URLs to middleware and controllers.
+  - **Middleware** authenticates (it verifies the JWT, then loads the user from the database), authorises by role, validates input with Zod, and checks the request origin for cookie requests that change data.
+  - **Controllers** are a thin HTTP layer: they read the validated input, call one service and choose the status code.
+  - **Services** hold the business rules and all database access, including transactions and conditional updates. They throw `ApiError`, and one central error handler turns errors into JSON responses.
+- **Authentication flow.**
+  1. Register or log in.
+  2. The API sets a `gather_session` HttpOnly cookie holding a JWT whose only claim is the user ID.
+  3. The browser sends the cookie automatically.
+  4. On every protected request the API verifies the JWT and re-reads the user and role from the database.
+- **Booking workflow.** One transaction:
+  1. Load the event. It must exist (404) and not have started (400).
+  2. `UPDATE … SET availableSeats = availableSeats − q WHERE availableSeats ≥ q`. If no row is updated → 409, so seats can never go negative.
+  3. Insert the booking with the price copied onto it.
+
+  Cancellation is also one transaction:
+  1. Look the booking up scoped to the owner, so another user's booking answers 404.
+  2. Change `CONFIRMED` to `CANCELLED` with a conditional update.
+  3. Add the seats back. A failure rolls everything back.
+
+Full details, with sequence diagrams: [docs/architecture.md](docs/architecture.md).
+
+## Database design
+
+```mermaid
+erDiagram
+    USER ||--o{ BOOKING : places
+    EVENT ||--o{ BOOKING : "is booked through"
+    USER {
+        string id PK
+        string name
+        string email UK
+        string passwordHash
+        enum role "USER | ADMIN"
+    }
+    EVENT {
+        string id PK
+        string code UK
+        string name
+        string category
+        string city
+        datetime date
+        int priceInPaise
+        int totalSeats
+        int availableSeats
+        boolean isFeatured
+    }
+    BOOKING {
+        string id PK
+        string userId FK
+        string eventId FK
+        int quantity
+        int unitPriceInPaise
+        int totalPriceInPaise
+        enum status "CONFIRMED | CANCELLED"
+        datetime cancelledAt
+    }
 ```
 
-See [backend/README.md](backend/README.md) and [frontend/README.md](frontend/README.md) for the detailed structure of each app.
+| Rule | How it is enforced |
+| --- | --- |
+| Unique email and unique event code | Unique indexes. Codes are upper-cased on input, so the check ignores case |
+| Booking status | `CONFIRMED` on creation. Cancelling sets `CANCELLED` and `cancelledAt`; bookings are never deleted |
+| Seat availability | `0 ≤ availableSeats ≤ totalSeats`. Bookings decrement with a conditional update, cancellations increment exactly once, and add-seats raises both counts together. A normal event update cannot change seat counts |
+| Price history | Each booking stores `unitPriceInPaise` and `totalPriceInPaise`, so later price changes never alter past bookings |
+| No orphaned history | Foreign keys use `ON DELETE RESTRICT`: users and events with bookings cannot be deleted |
+| Money | Integer paise (₹1 = 100 paise), so there are no floating-point errors |
 
-## Prerequisites
+Every field, index and migration is described in [docs/database-design.md](docs/database-design.md).
 
-- **Node.js 22.12 or newer.** Node 24 LTS is recommended. The project was developed and verified on Node 25.2.1 with npm 11.6.2.
-- npm (bundled with Node.js)
+## Installation and setup
 
-No database server is needed: SQLite stores data in a file inside `backend/prisma/`.
-
-## Getting started
+**Prerequisites:**
+- Node.js **22.12 or newer**. The project was developed and verified on Node.js 25.2.1 with npm 11.6.2.
+- npm.
+- No database server: SQLite stores the data in a file in `backend/prisma/`.
 
 Run the backend and the frontend in two terminals.
 
-### 1. Backend (API on http://localhost:4000)
+**1. Clone the repository**
+
+```bash
+git clone <repository-url> event-ticket-booking-system
+cd event-ticket-booking-system
+```
+
+**2. Install backend dependencies** (this also generates the Prisma client)
 
 ```bash
 cd backend
-npm install                 # also generates the Prisma client
-cp .env.example .env        # then set JWT_SECRET (and the ADMIN_* values)
-npm run db:deploy           # creates prisma/dev.db and applies migrations
-npm run dev                 # starts the API with file watching
+npm install
 ```
 
-Generate a JWT secret with:
+**3. Configure backend environment variables.** Copy the template and set `JWT_SECRET` to a random value of at least 32 characters. The API refuses to start without one.
 
 ```bash
+cp .env.example .env
 node -e "console.log(require('node:crypto').randomBytes(48).toString('hex'))"
 ```
 
-Check that it is running: http://localhost:4000/api/health
+See [`backend/.env.example`](backend/.env.example) for every variable: `PORT`, `DATABASE_URL`, `JWT_SECRET`, `JWT_EXPIRES_IN`, `CLIENT_URL`, `COOKIE_SAME_SITE`, and the `ADMIN_*` values. Never commit `.env`; it is git-ignored.
 
-### 2. Frontend (web app on http://localhost:5173)
+**4 and 5. Set up the database and run the migrations.** This creates `prisma/dev.db` and applies both committed migrations:
+
+```bash
+npm run db:deploy
+npm run db:status        # optional: "Database schema is up to date!"
+```
+
+**6. Create an admin account.** Set `ADMIN_NAME`, `ADMIN_EMAIL` and `ADMIN_PASSWORD` (8–72 characters) in `backend/.env`, then run:
+
+```bash
+npm run db:create-admin
+```
+
+If the email already exists, that account is promoted to `ADMIN` and its password is not changed.
+
+*Optional:* `npm run db:seed:demo` adds 19 fictional events whose codes start with `DEMO-`, with dates relative to today, so the interface has something to show. It never runs automatically, and the tests never use it.
+
+**7. Start the backend.** The API runs on http://localhost:4000. Check http://localhost:4000/api/health.
+
+```bash
+npm run dev              # or: npm start
+```
+
+**8. Install frontend dependencies** (in a second terminal)
 
 ```bash
 cd frontend
 npm install
+```
+
+**9. Configure frontend environment variables**
+
+```bash
 cp .env.example .env
+```
+
+[`frontend/.env.example`](frontend/.env.example) sets `VITE_API_URL=http://localhost:4000/api`. `VITE_SITE_URL` is optional locally and should be set in production. Everything in this file reaches the browser, so never put secrets in it.
+
+**10. Start the frontend.** Open http://localhost:5173.
+
+```bash
 npm run dev
 ```
 
-### 3. Create an admin account
-
-Set `ADMIN_NAME`, `ADMIN_EMAIL` and `ADMIN_PASSWORD` in `backend/.env`, then run:
+**11. Run the backend tests.** They use a separate `prisma/test.db`, created and deleted by the test run, so your development data is never touched.
 
 ```bash
 cd backend
-npm run db:create-admin
+npm test
+npm run test:coverage    # optional, with a coverage report
 ```
 
-If an account with that email already exists, it is promoted to `ADMIN` and its password is left unchanged. Otherwise a new admin account is created.
-
-### 4. Optional: load demo events
-
-A new database has no events. To explore the interface with sample content, load the demo data:
+**12. Run the frontend tests and lint**
 
 ```bash
-cd backend
-npm run db:seed:demo
+cd frontend
+npm test
+npm run lint
 ```
 
-This adds 19 **fictional** events (every code starts with `DEMO-`), with dates relative to the day you run it. One of them is in the past, so the "event has ended" states can be seen. It never runs automatically, and re-running it refreshes the details and dates without touching seat counts or bookings. Demo photos are loaded from [Unsplash](https://unsplash.com/license).
+**13. Create a production build** of the frontend, in `frontend/dist/`:
 
-## Scripts
+```bash
+cd frontend
+npm run build
+npm run preview          # optional: serve the build locally
+```
 
-| Location | Command | Purpose |
-| --- | --- | --- |
-| `backend/` | `npm run dev` | Start the API and restart on file changes (`node --watch`) |
-| `backend/` | `npm start` | Start the API |
-| `backend/` | `npm test` | Run the Vitest + Supertest suite against a separate test database |
-| `backend/` | `npm run test:watch` | Run the tests in watch mode |
-| `backend/` | `npm run test:coverage` | Run the tests with a coverage report |
-| `backend/` | `npm run db:deploy` | Apply committed migrations |
-| `backend/` | `npm run db:migrate` | Create and apply a new migration after a schema change |
-| `backend/` | `npm run db:status` | Show migration status |
-| `backend/` | `npm run db:studio` | Open Prisma Studio |
-| `backend/` | `npm run db:create-admin` | Create an admin account, or promote an existing one, from the `ADMIN_*` variables |
-| `backend/` | `npm run db:seed:demo` | Optional: add or refresh the fictional `DEMO-` events |
-| `frontend/` | `npm run dev` | Start the Vite dev server |
-| `frontend/` | `npm run build` | Create a production build in `frontend/dist` |
-| `frontend/` | `npm run preview` | Serve the production build locally |
-| `frontend/` | `npm run lint` | Lint the frontend with Oxlint |
-| `frontend/` | `npm test` | Run the unit tests for the Explore, My bookings and admin logic, the registration rules, the cancellation rule and the post-login redirect |
+The backend has no build step (it is plain Node.js). Start it with `npm start`, with `NODE_ENV=production` and `CLIENT_URL` set to the frontend's address.
 
-## Environment variables
+## API documentation
 
-Real `.env` files are git-ignored. Only the `.env.example` templates are committed.
+Base URL: `http://localhost:4000/api`.
 
-| File | Variable | Description |
-| --- | --- | --- |
-| `backend/.env` | `NODE_ENV` | `development`, `test` or `production` |
-| `backend/.env` | `PORT` | API port (default `4000`) |
-| `backend/.env` | `DATABASE_URL` | SQLite file URL, relative to `backend/` (default `file:./prisma/dev.db`) |
-| `backend/.env` | `JWT_SECRET` | **Required.** Secret for signing JWTs, at least 32 characters |
-| `backend/.env` | `JWT_EXPIRES_IN` | Token lifetime, e.g. `1d` |
-| `backend/.env` | `CLIENT_URL` | Frontend origin allowed by CORS (default `http://localhost:5173`). Cookie-authenticated requests that change data must come from it |
-| `backend/.env` | `COOKIE_SAME_SITE` | SameSite policy of the session cookie: `lax` (default), `strict` or `none`. Use `none` only when the frontend and API are on different sites; the cookie is then HTTPS-only |
-| `backend/.env` | `ADMIN_NAME` | Used only by `npm run db:create-admin` (default `Gather Admin`) |
-| `backend/.env` | `ADMIN_EMAIL` | Used only by `npm run db:create-admin` |
-| `backend/.env` | `ADMIN_PASSWORD` | Used only by `npm run db:create-admin`. Same rules as registration: 8–72 characters and at most 72 bytes |
-| `frontend/.env` | `VITE_API_URL` | Base URL of the API (default `http://localhost:4000/api`) |
-| `frontend/.env` | `VITE_SITE_URL` | Public address of the site, used for canonical links, Open Graph URLs and the `robots.txt` sitemap line. Optional in development (the page's own address is used); set it in production |
+- Every response is `{ success, message, data }`, or `{ success: false, message, errors? }` on failure.
+- Money is in paise.
+- **Auth** means a valid session cookie or `Authorization: Bearer <jwt>`. Without it the API answers 401.
+- A cookie request that changes data must come from `CLIENT_URL`, or it gets 403 `Request origin not allowed`.
 
-## Documentation
+| Method | Endpoint | Auth | Role | Request body | Success | Important errors |
+| --- | --- | --- | --- | --- | --- | --- |
+| POST | `/api/auth/register` | No | — | `{ name, email, password }` (`role` is ignored) | 201 `{ user, token }` + session cookie | 400 validation; 409 `An account with this email already exists` |
+| POST | `/api/auth/login` | No | — | `{ email, password }` | 200 `{ user, token }` + session cookie | 400 validation; 401 `Invalid email or password` |
+| POST | `/api/events` | Yes | ADMIN | `{ code, name, description, category, organizer, venue, address, city, date, priceInPaise, totalSeats, imageUrl?, isFeatured? }` | 201 event (`availableSeats = totalSeats`) | 400 validation (including a past date); 403 not admin; 409 `An event with this code already exists` |
+| GET | `/api/events` | No | — | Query `includePast=true` (optional) | 200 upcoming events, soonest first | 400 invalid query |
+| GET | `/api/events/search` | No | — | Query `q`, `category`, `city`, `from`, `to`, `minPriceInPaise`, `maxPriceInPaise` (all optional) | 200 matching upcoming events | 400 unknown category, `from` after `to`, min above max |
+| PUT | `/api/events/:id` | Yes | ADMIN | Any event field except the seat counts (at least one) | 200 updated event | 400; 403; 404 `Event not found`; 409 code taken |
+| DELETE | `/api/events/:id` | Yes | ADMIN | — | 200 `Event deleted` | 403; 404; 409 `This event has bookings and cannot be deleted` |
+| POST | `/api/events/:id/book` | Yes | Any signed-in user | `{ quantity }`, a whole number 1–10 | 201 `CONFIRMED` booking with totals and event | 400 invalid quantity or `Bookings are closed for past events`; 401; 404; 409 `Only N seats are available` / `This event is sold out` |
+| POST | `/api/events/:id/add-seats` | Yes | ADMIN | `{ seats }`, a whole number ≥ 1 | 200 event with both counts raised | 400 (including over 100,000 in total); 403; 404 |
+| GET | `/api/bookings/me` | Yes | Any signed-in user | — | 200 the user's own bookings, newest first | 401 |
+| POST | `/api/bookings/:id/cancel` | Yes | Owner of the booking | — | 200 `CANCELLED` booking; seats restored | 400 `Bookings for past events cannot be cancelled`; 404 `Booking not found` (also for someone else's booking); 409 `This booking is already cancelled` |
 
-- [API documentation](docs/API_DOCUMENTATION.md): every endpoint, with real request and response examples
-- [Database design](docs/DATABASE_DESIGN.md): schema, relationships, integrity rules and migrations
-- [Test report](docs/TEST_REPORT.md): red-green records and manual verification
-- [UI/UX audit](docs/ui-ux-audit.md): responsive, accessibility, SEO and performance review with measured results
-- [AI prompts and conversation exports](prompts/README.md)
+Also available:
+- `POST /api/auth/logout`
+- `GET /api/auth/me`
+- `GET /api/events/cities`
+- `GET /api/events/:id`
+- `GET /api/health`
+- `GET /api/sitemap.xml`
 
-## Development approach
+Every endpoint, with real request and response examples: [docs/api-documentation.md](docs/api-documentation.md).
 
-- **Test-driven development.** Each backend feature started with failing Vitest + Supertest tests (red), then the implementation (green), then refactoring. The red and green runs are recorded in [docs/TEST_REPORT.md](docs/TEST_REPORT.md), including the two tests that passed before their feature existed and how that was handled. The Explore and My bookings filter and sort logic was also written test-first, with Node's built-in test runner.
-- **Layered backend.** Routes → controllers (thin HTTP layer) → services (business logic) → Prisma. Requests are validated with Zod, and errors flow to one centralized handler.
-- **Data integrity.**
-  - Money is stored as integer paise.
-  - Booking and cancellation each run in one database transaction, using conditional updates so parallel requests can never oversell seats or restore them twice.
-  - Each booking keeps the price it was made at.
-  - Events with bookings cannot be deleted.
-- **Authentication security.**
-  - Passwords are hashed with bcrypt and never returned or logged. Unknown emails and wrong passwords get the same response and take the same time.
-  - JWTs carry only the user id, are signed with HS256 (other algorithms are rejected) and expire. Every request reloads the user, so role changes and deleted accounts apply at once.
-  - The web app's token lives in an HttpOnly, SameSite=Lax cookie (Secure in production). Requests that change data with that cookie must come from `CLIENT_URL`, which blocks cross-site request forgery.
-  - Customers cannot reach admin endpoints: the server checks the role, whatever the interface shows.
-- **Frontend.**
-  - API calls live in `src/services`, separate from the UI.
-  - Auth state lives in a React context with protected and admin-only routes. The JWT is kept in an HttpOnly cookie, never in `localStorage`.
-  - Every page has loading, error and empty states.
+## Screenshots
 
-## Design
+Captured on 2026-12-11 from the running application with headless Google Chrome, at 1440 × 900 (desktop) and 390 × 844 (mobile). The events are the opt-in demo data (`npm run db:seed:demo`). The signed-in screenshots use a throwaway account that was registered through the API, made 3 real bookings (one then cancelled) and was promoted to admin. The account and its bookings were deleted afterwards.
 
-The interface takes the browsing patterns people know from event-booking apps (BookMyShow and District were the references): a header with a city selector and search, a featured carousel, tall category tiles, portrait event cards, chip filters, and a details page with a sticky booking card.
+| | |
+| --- | --- |
+| **Homepage**<br/>![Homepage](screenshots/01-home.png) | **Explore events**<br/>![Explore events](screenshots/02-explore-events.png) |
+| **Event details**<br/>![Event details](screenshots/03-event-details.png) | **Log in**<br/>![Log in](screenshots/04-login.png) |
+| **Create an account**<br/>![Registration](screenshots/05-register.png) | **My bookings**<br/>![My bookings](screenshots/06-my-bookings.png) |
+| **Admin dashboard**<br/>![Admin dashboard](screenshots/07-admin-dashboard.png) | **Event management**<br/>![Manage events](screenshots/08-admin-manage-events.png) |
+| **Mobile homepage**<br/><img src="screenshots/09-home-mobile.png" alt="Mobile homepage" width="300"> | **Mobile event details with the booking bar**<br/><img src="screenshots/10-event-details-mobile.png" alt="Mobile event details" width="300"> |
 
-Gather uses its own identity and none of those products' branding, logos or assets:
+## Project structure
 
-- an off-white canvas (`#FAFAF9`) with near-black text
-- Inter as the typeface
-- thin grey borders
-- one red accent (`#D93636`), used sparingly for dates, status and focus
+```
+event-ticket-booking-system/
+├── backend/
+│   ├── prisma/
+│   │   ├── schema.prisma          User, Event, Booking models
+│   │   ├── migrations/            2 committed SQL migrations
+│   │   ├── create-admin.js        npm run db:create-admin
+│   │   └── seed-demo.js           npm run db:seed:demo (opt-in)
+│   ├── src/
+│   │   ├── config/                environment validation, Prisma client
+│   │   ├── routes/                auth, events, bookings, health, sitemap
+│   │   ├── middleware/            authenticate, authorize, validate, origin check, errors
+│   │   ├── validators/            Zod schemas
+│   │   ├── controllers/           thin HTTP layer
+│   │   ├── services/              business rules, transactions
+│   │   ├── utils/                 ApiError, JWT, session cookie, Prisma errors, sitemap
+│   │   ├── app.js                 Express app (used by the tests)
+│   │   └── server.js              starts the HTTP server
+│   ├── tests/                     12 Vitest + Supertest files, setup, helpers
+│   ├── .env.example
+│   ├── package.json
+│   ├── prisma.config.js
+│   └── vitest.config.js
+├── frontend/
+│   ├── src/
+│   │   ├── pages/                 Home, Explore, Event details, Login, Register, My bookings, Profile, info pages, 404
+│   │   │   └── admin/             Overview, Manage events, Create event, Edit event
+│   │   ├── components/            admin, bookings, events, explore, layout, routing, search, ui
+│   │   ├── layouts/               Main, Auth, Admin
+│   │   ├── context/               Auth, City, Toast providers
+│   │   ├── hooks/                 useAsync, usePageMeta, useAuth, …
+│   │   ├── services/              Axios instance and API modules
+│   │   ├── utils/                 pure logic (+ *.test.js)
+│   │   ├── App.jsx                routes (admin pages lazy-loaded)
+│   │   └── index.css              Tailwind theme tokens
+│   ├── index.html
+│   ├── .env.example
+│   ├── package.json
+│   └── vite.config.js             also generates robots.txt
+├── docs/                          architecture, API, database, testing, TDD, UI/UX audit, submission checklist
+├── prompts/                       AI conversation history
+├── screenshots/                   real screenshots of the running app
+├── .gitignore
+└── README.md
+```
 
-There are no gradients or glass effects. Elements that would need data Gather does not have were left out, such as photo galleries, artist line-ups and multiple ticket tiers.
+## Testing
+
+| Suite | Framework | Command | Result (2026-12-11) |
+| --- | --- | --- | --- |
+| Backend API (integration) | Vitest 4 + Supertest, real SQLite test database | `cd backend && npm test` | **180 passed, 0 failed, 0 skipped**, 12 files |
+| Backend coverage | `@vitest/coverage-v8` | `cd backend && npm run test:coverage` | Statements 94.76 %, branches 91.53 %, functions 94.44 %, lines 95.00 % |
+| Frontend logic (unit) | `node:test` | `cd frontend && npm test` | **119 passed, 0 failed, 0 skipped**, 11 files |
+| Frontend lint and build | Oxlint, Vite | `npm run lint`, `npm run build` | Both exit 0 |
+
+- **Integration tests** send real HTTP requests to the Express app in-process and check both the response and what was stored in the database. `test.db` is rebuilt from the migrations for each run and emptied before every test. A guard stops the run if any other database is configured.
+- **Unit tests** cover the frontend's pure logic: filters, sorting, form models, redirects, page metadata. Pages were checked by hand in a browser against the running API; there are no automated UI tests.
+- **Key business rules covered:**
+  - duplicate event codes
+  - invalid ticket quantities
+  - insufficient seats
+  - booking past events
+  - concurrent bookings for the last seats
+  - customers calling admin endpoints
+  - booking ownership
+  - cancellation after the event starts
+  - duplicate and concurrent cancellations
+  - exact seat restoration
+  - transaction rollback
+  - persistence across processes
+
+  Each rule is matched to its test names in [docs/test-report.md](docs/test-report.md#key-business-rules-and-the-tests-that-cover-them).
+- **TDD workflow.** For each backend rule:
+  1. Write a failing Supertest test and run it: **red**.
+  2. Implement until the whole suite passes: **green**.
+  3. Refactor with the suite green.
+
+  The red runs are recorded in [docs/test-report.md](docs/test-report.md#red-green-history) and in the AI conversation history. The commits group tests and code by phase, so the git history alone does not show the red state. [docs/tdd-evidence.md](docs/tdd-evidence.md) explains this honestly, including where TDD was not strict.
+
+More: [docs/testing-strategy.md](docs/testing-strategy.md).
 
 ## Known limitations
 
-- **One ticket type per event.** Each event has a single price.
 - **No payments.** Bookings are confirmed immediately and nothing is charged.
-- **Stateless logout.** Logging out clears the HttpOnly session cookie, but tokens are not revoked on the server. A token copied before logout (for example by an API client) keeps working until it expires (`JWT_EXPIRES_IN`, 1 day by default). Revocation would need a token denylist or a per-user session version.
-- **No login rate limiting.** Repeated failed logins are not throttled. A production deployment should add rate limiting or lockout in front of `POST /api/auth/login`.
-- **No password reset or email verification.** There is no email service, so neither is offered.
-- **Tokens in response bodies.** Register and login also return the token in the JSON body for API clients (curl, Postman). The web app ignores it and relies on the cookie.
-- **No admin view of bookings.** The API has no admin bookings endpoint, so the admin overview shows tickets booked (exact, from seat counts) but not the number of bookings, and there is no bookings page for admins.
-- **Social links.** The footer's social links are hidden until real URLs are added in `frontend/src/utils/siteConfig.js`.
-- **No server-side paging or sorting.** The search API returns every matching upcoming event, and the Explore page sorts and pages them in the browser. That is fine for the current catalogue. A large catalogue would need `limit`/`offset` and a sort parameter on the API.
+- **One ticket type per event** with a single price.
+- **No login rate limiting.** Repeated failed logins are not throttled. A production deployment should add rate limiting or lockout in front of `POST /api/auth/login`. A separate AI session wrote rate limiting on its own branch, `claude/auth-rate-limit`, but that work is uncommitted and not merged, so it is not part of this submission ([prompts/README.md](prompts/README.md#the-rate-limiting-side-session)).
+- **Stateless logout.** Logging out clears the cookie, but tokens are not revoked on the server. A token copied before logout keeps working until it expires (1 day by default).
+- **Tokens in response bodies.** Register and login also return the JWT in the JSON body, for API clients. The web app ignores it and relies on the cookie.
+- **No password reset or email verification** (there is no email service).
+- **No admin view of bookings.** There is no admin bookings endpoint.
+- **No server-side paging or sorting.** Search returns every matching upcoming event, and the Explore page sorts and pages in the browser. A large catalogue would need `limit`/`offset`.
+- **SQLite only.** Concurrency safety comes from conditional updates and SQLite's serialised writes, and it is tested under that model only.
+- **Client-side rendering only.** Search engines that run JavaScript see per-page metadata. Link-preview bots see only the defaults ([docs/ui-ux-audit.md](docs/ui-ux-audit.md#limits-of-client-side-rendering)).
+- **Not deployed.** Verified locally only. There is no hosting or CI configuration.
 
-## AI usage
+## Documentation
 
-This project was built with AI assistance (Claude Code). The complete, unmodified conversation exports are stored in [prompts/](prompts/README.md).
+| Document | Contents |
+| --- | --- |
+| [docs/architecture.md](docs/architecture.md) | Layers, request lifecycle, auth flow and booking workflow, with diagrams |
+| [docs/api-documentation.md](docs/api-documentation.md) | Every endpoint, with rules, status codes and real example responses |
+| [docs/database-design.md](docs/database-design.md) | ER diagram, tables, constraints, integrity rules, migrations |
+| [docs/testing-strategy.md](docs/testing-strategy.md) | Test levels, test database isolation, conventions, what is not automated |
+| [docs/test-report.md](docs/test-report.md) | Final results, the key-rule test map, and the red-green history of every phase |
+| [docs/tdd-evidence.md](docs/tdd-evidence.md) | How TDD was applied, coverage by feature, and what the repository can and cannot prove |
+| [docs/ui-ux-audit.md](docs/ui-ux-audit.md) | Responsive, accessibility, SEO and performance review |
+| [docs/submission-checklist.md](docs/submission-checklist.md) | Each assessment requirement and how it was verified |
+| [docs/final-quality-audit.md](docs/final-quality-audit.md) | Final audit: every check run, every issue found, and what was done about it |
+| [backend/README.md](backend/README.md), [frontend/README.md](frontend/README.md) | Per-app details |
+
+## My AI Usage
+
+**AI tools used**
+
+- **Claude Code** (Anthropic), in the Claude desktop app, with the **Claude Opus 5.5** model. I used it for the whole project, from setup to the final documentation.
+
+**How I used AI**
+
+- I worked in phases. For each phase I wrote a detailed prompt with the requirements and the rules Claude had to follow, for example:
+  - follow Red-Green-Refactor and write failing tests first;
+  - never create fake data or fake test results;
+  - never let public registration choose the ADMIN role;
+  - never trust a user ID sent by the frontend;
+  - never commit secrets;
+  - do not add fake features such as payments or reviews.
+- The phases were:
+  1. Project setup.
+  2. The auth, events and bookings APIs.
+  3. The frontend.
+  4. The homepage and search.
+  5. The Explore page.
+  6. HttpOnly cookie sessions.
+  7. Booking management.
+  8. The admin dashboard.
+  9. A TDD verification and backend quality audit.
+  10. A UI/UX, accessibility, SEO and performance audit.
+  11. This final documentation and submission review.
+- Claude Code planned each phase, wrote the tests and then the code, ran the test suites, linter and builds, checked the app in a browser against the running API, and wrote the documentation.
+- I asked for a commit at the end of each phase. Every commit carries a `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>` trailer.
+
+**What was AI-assisted**
+
+- Most of the code, tests, documentation and screenshot capture in this repository were written by Claude Code following my prompts. I do not claim to have written it independently.
+- The conversations are in [`prompts/`](prompts/README.md), with every prompt, response, command and test output:
+  - the main Claude Code session, from the first prompt to the start of Prompt 12 (it was exported while Prompt 12 was still running, so the rest of that work is not in it yet);
+  - a side session that wrote rate limiting, which was not merged.
+- The exports are redacted only for test passwords, my email address, account IDs and lines about my other, unrelated local projects. [prompts/README.md](prompts/README.md#redactions) lists and counts every redaction.
+
+> ✍️ **To confirm by me before submission:** whether I used any other AI tool for this project, for example to draft the prompts. My prompts are numbered 02, 04, 05 and 07 to 12, and no prompt 03 or 06 appears in the Claude Code sessions. If another tool was used, name it above and add its conversation to `prompts/`.
+
+**How the generated code was reviewed and validated**
+
+- **Tests first.** Each backend rule was written as a failing test, then implemented, and the whole suite was re-run. Test results were only reported after the tests had actually run.
+- **A test-first audit (Prompt 10)** re-checked the backend against the requirements. It found and fixed six bugs, test-first:
+  - passwords longer than 72 bytes being accepted, in three places (the API, the admin script and the registration form);
+  - `%` and `_` acting as wildcards in search;
+  - an event being listed at the moment it started;
+  - a 500 error instead of 404 for events deleted mid-request.
+- **Browser checks against the running API** were done for every phase, with throwaway accounts that were deleted afterwards.
+- **A UI/UX audit (Prompt 11)** measured layout, contrast and touch targets at six screen widths.
+
+> ✍️ **To complete by me before submission:** describe what I personally reviewed: which files or features I read and questioned, what I ran myself, and any decisions where I changed or rejected what the AI proposed.
+
+**Decisions and verification I performed**
+
+- I set the scope and the rules in every prompt, including:
+  - the security rules (HttpOnly cookies, no admin self-registration, ownership checked on the server);
+  - honesty rules (no fake data, results, screenshots or conversation history).
+- I decided when each phase was complete and asked for it to be committed.
+- I asked for the TDD audit and the final submission review to check the project against the assessment.
+
+**What I learned**
+
+> ✍️ **To complete by me before submission:** a few sentences in my own words, for example about writing tests before code, conditional updates for concurrency, cookie-based sessions, or working with an AI assistant.

@@ -2,7 +2,7 @@
 
 REST API for the Gather event ticket booking system, built with Express 5, Prisma 7 and SQLite.
 
-> **Status:** implemented and tested. Authentication with `USER` (customer) and `ADMIN` roles and HttpOnly cookie sessions, events (listing, search, filters, admin CRUD, add seats) and bookings (book, history, cancel) are complete. 140 Vitest + Supertest tests pass. Every endpoint is documented in [docs/API_DOCUMENTATION.md](../docs/API_DOCUMENTATION.md).
+> **Status:** implemented and tested. Authentication with `USER` (customer) and `ADMIN` roles and HttpOnly cookie sessions, events (listing, search, filters, admin CRUD, add seats) and bookings (book, history, cancel) are complete. 180 Vitest + Supertest tests pass (2026-12-11). Every endpoint is documented in [docs/api-documentation.md](../docs/api-documentation.md).
 
 ## Requirements
 
@@ -147,7 +147,7 @@ Express 5 forwards errors from async handlers to the error middleware automatica
 | GET | `/api/bookings/me` | Signed in |
 | POST | `/api/bookings/:id/cancel` | Signed in (own bookings only) |
 
-Request bodies, rules, status codes and real example responses are in [docs/API_DOCUMENTATION.md](../docs/API_DOCUMENTATION.md).
+Request bodies, rules, status codes and real example responses are in [docs/api-documentation.md](../docs/api-documentation.md).
 
 ### Authentication
 
@@ -183,7 +183,7 @@ Error:
 
 Validation errors (400) also include `errors: [{ field, message }]`.
 
-Server errors (5xx) are logged with their cause on the server. The client only receives a generic message. See [docs/API_DOCUMENTATION.md](../docs/API_DOCUMENTATION.md).
+Server errors (5xx) are logged with their cause on the server. The client only receives a generic message. See [docs/api-documentation.md](../docs/api-documentation.md).
 
 ## Database
 
@@ -193,7 +193,7 @@ Server errors (5xx) are logged with their cause on the server. The client only r
 - The client opens the database with `fileMustExist: true`. A missing or unmigrated database fails loudly instead of silently creating an empty file.
 - better-sqlite3 enables SQLite foreign-key enforcement by default, so the `ON DELETE RESTRICT` rules are enforced.
 
-See [docs/DATABASE_DESIGN.md](../docs/DATABASE_DESIGN.md) for the schema.
+See [docs/database-design.md](../docs/database-design.md) for the schema.
 
 ## Testing
 
@@ -201,7 +201,7 @@ See [docs/DATABASE_DESIGN.md](../docs/DATABASE_DESIGN.md) for the schema.
 - Tests use their own database (`prisma/test.db`). The Vitest global setup deletes it and applies all migrations before each run, and deletes it again afterwards, so no test data is left on disk and development data is never touched.
 - `tests/setup/resetDatabase.js` first checks that the configured database is `prisma/test.db` and stops the whole run otherwise. Then each test starts from empty tables. Records are created with the helpers in `tests/helpers/factories.js`.
 - Test files run sequentially because they share one SQLite file.
-- 173 tests in 11 files. The red-green history is in [docs/TEST_REPORT.md](../docs/TEST_REPORT.md), and the Prompt 10 audit in [docs/tdd-evidence.md](../docs/tdd-evidence.md).
+- 180 tests in 12 files, all passing (2026-12-11), with 94.76 % statement coverage. The final results are in [docs/test-report.md](../docs/test-report.md#final-run-for-submission). The red-green history is in [docs/test-report.md](../docs/test-report.md), and the Prompt 10 audit in [docs/tdd-evidence.md](../docs/tdd-evidence.md).
 
 ```bash
 npm test

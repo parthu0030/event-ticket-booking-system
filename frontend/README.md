@@ -2,7 +2,7 @@
 
 React + Vite client for the Gather event ticket booking system.
 
-> **Status:** implemented and connected to the real API. Every page loads its data from the backend: there is no hard-coded or mock event data in the app. Oxlint reports no warnings, the production build passes, and the main flows were checked in the browser (see [docs/TEST_REPORT.md](../docs/TEST_REPORT.md#phase-4-frontend-verification)). Unit tests cover the Explore and My bookings filter and sort logic, the cancellation rule and the post-login redirect (`npm test`); the rest was checked by hand.
+> **Status:** implemented and connected to the real API. Every page loads its data from the backend: there is no hard-coded or mock event data in the app. Oxlint reports no warnings, the production build passes, and the main flows were checked in the browser (see [docs/test-report.md](../docs/test-report.md#phase-4-frontend-verification)). 119 unit tests (`npm test`, all passing on 2026-12-11) cover the pure logic: the Explore and My bookings filters and sorting, the cancellation rule, the post-login redirect, the registration rules, the admin event list and form, page metadata, `robots.txt` and image sizes. Pages and components were checked by hand; see [docs/ui-ux-audit.md](../docs/ui-ux-audit.md).
 
 ## Requirements
 

@@ -156,7 +156,7 @@ If any step throws, the transaction rolls back and no seats are taken.
 
 **Cancellation** (one interactive transaction):
 
-1. Unknown booking → 404. Someone else's booking → 403. Already `CANCELLED` → 409. Event already started → 400.
+1. The booking is looked up by its ID **and** the signed-in user. An unknown booking and someone else's booking both answer 404, so the response never reveals that another user's booking exists. Already `CANCELLED` → 409. Event already started → 400.
 2. Move the booking to `CANCELLED` with a conditional update (`WHERE status = 'CONFIRMED'`), setting `cancelledAt`. If no row changed, a parallel request got there first → 409.
 3. Increment the event's `availableSeats` by the booking's quantity.
 
@@ -167,7 +167,7 @@ If any step throws, the transaction rolls back and no seats are taken.
 - Deleting an event with bookings is refused by the foreign key (`P2003`), which the API reports as 409.
 - A duplicate `code` is refused by the unique index (`P2002`), reported as 409.
 
-**Validation:** quantities, prices and seat counts are checked as whole numbers within limits by Zod before they reach the database (see [API_DOCUMENTATION.md](API_DOCUMENTATION.md#event-fields)).
+**Validation:** quantities, prices and seat counts are checked as whole numbers within limits by Zod before they reach the database (see [api-documentation.md](api-documentation.md#event-fields)).
 
 ## Migrations
 

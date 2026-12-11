@@ -1,15 +1,110 @@
-# TDD evidence and backend quality audit
+# TDD evidence
 
-This document records the Prompt 10 audit, carried out on 2026-12-11: how the project is tested, what was found, what was changed test-first, and what still is not covered. Every number below comes from a run made during the audit. Where a test passed the first time it ran, it is reported as a verification test, not as red-green evidence.
+This document explains how Gather was built test-first and what evidence of that exists. It also says plainly where the evidence is weaker. The last part keeps the record of the Prompt 10 audit, which re-checked the whole backend test-first.
 
-## 1. How the project is tested
+- The latest results of every test run are in [test-report.md](test-report.md#final-run-for-submission).
+- How the tests are organised is in [testing-strategy.md](testing-strategy.md).
+
+## Red, Green, Refactor as applied here
+
+**Backend features** (authentication, events, search, bookings, cancellation, admin rules, sitemap) were built in this order:
+
+1. **Red.** Write Vitest + Supertest tests that describe the HTTP behaviour: status codes, response bodies, and what the database holds afterwards. Run them before the code exists and record how many fail and why. A test that passes at this point does not count as red evidence; it is recorded as a verification test instead.
+2. **Green.** Write the smallest implementation that makes those tests pass, then run the **whole** suite, not only the new file.
+3. **Refactor.** Improve names, extract helpers or tighten queries with the full suite still green. If a refactor changed behaviour, a test failed and the change was reconsidered. One example is in Phase 10 ([4.7 below](#47-an-event-deleted-while-an-admin-request-is-in-flight)), where a test that modelled a now-impossible sequence was removed, with the reason recorded.
+
+**Frontend logic** used the same loop with Node's built-in test runner. The logic was kept in pure modules: Explore filters and sorting, My bookings filters, the cancellation rule, the post-login redirect, registration password rules, the admin event form model, page metadata, `robots.txt` and image candidates. Those modules were tested first. Pages and components have no automated UI tests; they were checked by hand in a browser against the running API.
+
+## Business rules driven by tests
+
+Each rule below was written as a failing test before the implementation, or, where noted in the phase records, added as a verification test. [test-report.md](test-report.md#key-business-rules-and-the-tests-that-cover-them) maps each one to its test names.
+
+- Public registration always creates a `USER`; a `role` sent by the client is ignored. Passwords are 8–72 characters and at most 72 bytes (the bcrypt limit).
+- An unknown email and a wrong password get the same login error.
+- Only admins can create, update, delete or add seats to events. The role is read from the database on every request.
+- Event codes are unique, ignoring case.
+- An event's seat counts change only through add-seats or bookings, never through a normal update.
+- Search shows upcoming events only and validates categories, date ranges and price ranges. `%` and `_` are treated as plain characters.
+- A booking is 1–10 whole tickets, for an event that has not started, with enough seats free. Seats are taken by one conditional update, so concurrent requests never oversell.
+- The booking belongs to the signed-in user, whatever `userId` the request sends. The ticket price is copied onto the booking.
+- Cancellation is allowed only for the owner's `CONFIRMED` booking of an event that has not started. Another user's booking answers 404. The seats are restored exactly once, even when duplicate requests arrive together, and a failure rolls the whole cancellation back.
+- An event with bookings cannot be deleted, so booking history is never lost.
+
+## Test coverage by feature
+
+Backend test files (final run: 180 tests, all passing):
+
+| Feature | Test file | Tests |
+| --- | --- | --- |
+| Registration, login, current user, no secrets in logs | `auth.test.js` | 20 |
+| Tokens, roles, admin access | `authorization.test.js` | 12 |
+| Session cookie, logout, cross-site request protection | `session.test.js`, `sessionCookie.test.js` | 18 + 7 |
+| Events: listing, search, cities, create, update, delete, add seats | `events.test.js` | 60 |
+| Bookings: booking, history, ownership, cancellation, concurrency, rollback | `bookings.test.js` | 36 |
+| Database persistence and constraints, checked from a separate process | `persistence.test.js` | 5 |
+| Admin creation script | `createAdmin.test.js` | 3 |
+| API conventions, health, sitemap, test-database guard | `app.test.js`, `health.test.js`, `sitemap.test.js`, `testDatabase.test.js` | 5 + 2 + 7 + 5 |
+
+Line coverage from `npm run test:coverage` (final run), per area of `backend/src`:
+
+| Area | Statements | Branches | Notes |
+| --- | --- | --- | --- |
+| `services/booking.service.js` | 100 % | 100 % | Booking and cancellation transactions |
+| `services/event.service.js` | 98.24 % | 96.66 % | |
+| `services/auth.service.js` | 93.33 % | 87.5 % | |
+| Controllers, routes, utils | 100 % | 100 % | Every file |
+| Validators | 100 % | 80–100 % | |
+| Middleware | 93.75–100 % | 50–100 % | |
+| `server.js` | 0 % | 0 % | Starts the HTTP server; the tests use the Express app in-process, so this file is never loaded |
+| **All files** | **94.76 %** | **91.53 %** | Functions 94.44 %, lines 95.00 % |
+
+Frontend: 119 tests in 11 files cover the pure logic modules listed above. Coverage is not measured for the frontend.
+
+## What the repository can and cannot prove
+
+**Commits.** The history has 9 commits, all made on 2026-12-11. Each one is a phase, with the tests and the implementation together:
+
+| Commit | Time | Test files changed | Source files changed | Phase |
+| --- | --- | --- | --- | --- |
+| `f8b9a81` | 11:59 | 2 | 45 | Project foundation |
+| `575ec28` | 13:12 | 3 | 130 | Auth, events and bookings APIs; frontend |
+| `19a768f` | 13:38 | 0 | 16 | Homepage, live search, city picker (frontend only, no backend change) |
+| `678a3db` | 14:15 | 1 | 13 | Explore events page |
+| `bb16553` | 14:40 | 5 | 26 | HttpOnly cookie sessions, logout, CSRF protection |
+| `9fe3f75` | 15:08 | 4 | 17 | Booking management and cancellation |
+| `a20390e` | 17:12 | 3 | 22 | Admin dashboard and event management |
+| `cc2fa03` | 18:43 | 7 | 4 | TDD verification and backend quality audit |
+| `3776ef8` | 19:28 | 5 | 46 | UI/UX, responsiveness, SEO and performance |
+
+So the git history **cannot** show a red state on its own: there are no separate "failing test" commits. The history was not rewritten to add them, and no commit dates were changed.
+
+**Where the red runs are recorded:**
+
+1. [test-report.md](test-report.md#red-green-history): a table of every red and green run with its pass and fail counts, and per-phase sections that quote the failing assertions (for example `expected 403 to be 404`). They were written straight after each run.
+2. The Phase 10 cycles below and the Phase 11 record in [ui-ux-audit.md](ui-ux-audit.md#tdd-record).
+3. The AI conversation history in [`prompts/`](../prompts/README.md), which contains the actual commands and their full output, including the failing runs. It is the primary evidence that the tests were run before the code.
+
+The raw test logs saved during development were temporary files and are not in the repository. The numbers in these documents were copied from them at the time.
+
+**Where TDD was not strict**, as already recorded in the phase notes:
+
+- **Phase 9 (admin):** 23 of the 24 new backend tests passed on their first run, because the behaviour already existed. They are recorded as coverage, not as red-green evidence.
+- **Phase 5 (homepage, search dialog, city picker):** frontend-only work with no new automated tests, checked by hand in the browser.
+- **Frontend UI:** pages and components have no automated tests.
+- **Phase 11:** one red run (responsive images when the URL already asks for the largest width) was not saved, so it is not counted.
+
+## Phase 10 audit (Prompt 10)
+
+The sections below are the record of the Prompt 10 audit, carried out on 2026-12-11: how the project is tested, what was found, what was changed test-first, and what still is not covered. Every number in them comes from a run made during that audit; the final results are in [test-report.md](test-report.md#final-run-for-submission). Where a test passed the first time it ran, it is reported as a verification test, not as red-green evidence.
+
+### 1. How the project is tested
 
 | Layer | Tool | Where |
 | --- | --- | --- |
 | API, services and database | Vitest 4.1.12 + Supertest 7.3.2, in-process (no running server) | `backend/tests/*.test.js` |
 | Coverage | `@vitest/coverage-v8` 4.1.12 (added in this audit) | `npm run test:coverage` in `backend/` |
 | Frontend logic | Node's built-in test runner | `frontend/src/**/*.test.js` |
-| Frontend pages | Oxlint, production build, manual checks in a browser against the running API | [TEST_REPORT.md](TEST_REPORT.md), Phases 4–10 |
+| Frontend pages | Oxlint, production build, manual checks in a browser against the running API | [test-report.md](test-report.md), Phases 4–10 |
 
 **Test database.** The tests never use the development database.
 
@@ -19,9 +114,9 @@ This document records the Prompt 10 audit, carried out on 2026-12-11: how the pr
 
 **Test data.** Tests create their own records with `tests/helpers/factories.js` and remove them through the reset above. The opt-in demo seed (`npm run db:seed:demo`) is never used by tests.
 
-## 2. Earlier test history (before this audit)
+### 2. Earlier test history (before this audit)
 
-The features built in Prompts 01–09 have a red-green record in [TEST_REPORT.md](TEST_REPORT.md) ("Red-green history" and the TDD sections of each phase). Those records were written at the time and are not repeated here.
+The features built in Prompts 01–09 have a red-green record in [test-report.md](test-report.md) ("Red-green history" and the TDD sections of each phase). Those records were written at the time and are not repeated here.
 
 That report also shows where earlier phases were not strict TDD:
 
@@ -30,7 +125,7 @@ That report also shows where earlier phases were not strict TDD:
 
 This audit does not change or re-label any of that history.
 
-## 3. Initial audit (before any change)
+### 3. Initial audit (before any change)
 
 Baseline run, `npm run test:coverage`: **8 files, 140 tests, 140 passed, 0 failed, 0 skipped** (6.93 s).
 
@@ -55,46 +150,46 @@ What the source and the tests showed:
 | Test safety | Nothing stopped `resetDatabase.js` from emptying another database if the configuration changed. `test.db` was left on disk after runs |
 | Not covered at all | `src/server.js` (process start-up), the invalid-environment exit in `env.js`, and rethrow paths for unexpected database errors |
 
-## 4. Red-Green-Refactor cycles in this audit
+### 4. Red-Green-Refactor cycles in this audit
 
 Each cycle: the test was written first and run, its failure was checked to be the expected one, and then the code changed. Raw outputs were saved during the session.
 
-### 4.1 Passwords longer than 72 bytes (API)
+#### 4.1 Passwords longer than 72 bytes (API)
 
 - **Red.** New case in `tests/auth.test.js`: registering with `'€'.repeat(40)` must give 400 with a clear message and create no account. Result: `AssertionError: expected 201 to be 400`, `Tests 1 failed | 19 skipped (20)`.
 - **Green.** `src/validators/auth.validator.js` exports one `newPassword` rule. It keeps the 8–72 character checks and adds a UTF-8 byte check, with the message `Password is too long: accented letters and symbols count as more than one character`. A password over 72 characters still gets only the existing message, because that check stops the rest. Result: `Tests 20 passed (20)`.
 
-### 4.2 Passwords longer than 72 bytes (admin script)
+#### 4.2 Passwords longer than 72 bytes (admin script)
 
 - **Test bug found first.** The first run of the new `tests/createAdmin.test.js` failed 2 tests. One failure was the expected one. The other was a mistake in the test: it passed an `email` option to the `createUser` factory, which takes none and returns `{ user, token }`. The test was corrected and nothing in `src/` changed.
 - **Red.** The script, run as a child process against the test database with a 120-byte `ADMIN_PASSWORD`, exited 0 and created the admin: `AssertionError: expected +0 to be 1`, `Tests 1 failed | 2 passed (3)`. The 2 passing tests (creates an ADMIN with a bcrypt hash; promotes an existing account without changing its password) describe existing behaviour.
 - **Green.** `create-admin.js` reuses `newPassword` instead of its own rule. Result: `Tests 3 passed (3)`.
 
-### 4.3 Passwords longer than 72 bytes (registration form)
+#### 4.3 Passwords longer than 72 bytes (registration form)
 
 - **Red.** New `frontend/src/pages/authValidation.test.js` (4 tests). The byte-length case failed with `actual: undefined`, and the 3 tests of existing behaviour passed: `tests 4, pass 3, fail 1`.
 - **Green.** `validateRegistration` checks `new TextEncoder().encode(password).length > 72` and shows the same message as the API: `tests 4, pass 4, fail 0`.
 
-### 4.4 `%` and `_` in the search text
+#### 4.4 `%` and `_` in the search text
 
 - **Red.** New test in `tests/events.test.js`: with an event named "50% Off Comedy", `q=%` must return only that event and `q=_` must return nothing. Result: `expected [ 'Indie Night', …(3) ] to deeply equal [ '50% Off Comedy' ]`, so `%` matched every upcoming event.
 - **Cause.** Query logging showed Prisma turns `contains` into ``LIKE ('%' || ? || '%')`` with no `ESCAPE` clause, so the search text cannot be escaped through Prisma.
 - **Green.** `searchEvents` keeps the database filter (every literal match is also a `LIKE` match), then keeps only the rows whose name, venue, category or city contains the text literally. Result: `Tests 57 passed (57)`.
 - **Same run.** Four other new search tests passed on their first run: `q` matches the city, the price bounds are inclusive, the date bounds are inclusive, and an inverted price range is rejected. They are verification tests.
 
-### 4.5 An event at the exact moment it starts
+#### 4.5 An event at the exact moment it starts
 
 - **First run was not a valid red.** The test froze the clock at the event's start time with `vi.useFakeTimers({ toFake: ['Date'] })`, but signed the customer's token before freezing it. Two days later, in frozen time, the token had expired, and the booking returned 401. The token is now signed after the clock is frozen.
 - **Red.** Booking at that instant was refused ("Bookings are closed for past events"), but `GET /api/events` still listed the event: `expected [ 'Starting Now' ] to deeply equal []`.
 - **Green.** `upcoming()` in `event.service.js` uses `gt` instead of `gte`. Result: full suite `Tests 150 passed (150)`. The frontend's `isPastEvent` already used `<=`, so it needed no change.
 
-### 4.6 Guard against running tests on another database
+#### 4.6 Guard against running tests on another database
 
 - **Red.** New `tests/testDatabase.test.js` (5 tests). It must allow `file:./prisma/test.db` and refuse the dev database (relative and absolute path) and `not-a-test.db`. It also checks that the database this run actually uses is the test one. All 5 failed because `assertTestDatabase` did not exist (`TypeError … is not a function`).
 - **Green.** `assertTestDatabase` resolves both URLs with the app's own `resolveDatabaseUrl` and compares them. `resetDatabase.js` calls it before registering any reset. `globalSetup.js` gained a `teardown` that deletes `test.db`. Result: `Test Files 10 passed (10)`, `Tests 166 passed (166)`, and `prisma/test.db` was gone afterwards.
 - **Checked against real data.** An attempt to point a run at the development database itself was blocked by the session's safety rules. Instead, a scratch config pointed the suite at a *copy* of the development database, which held 19 events. The run stopped with `Refusing to run tests against file:…/guard-check.db; tests only use file:./prisma/test.db` and ran no tests, and the copy still had 19 events. A first attempt with a shell `DATABASE_URL` showed that Vitest's own `env` setting wins over the shell, so that route was already safe.
 
-### 4.7 An event deleted while an admin request is in flight
+#### 4.7 An event deleted while an admin request is in flight
 
 - **Red.** New tests replay the race deterministically: the event is deleted, but the request's first lookup still returns it. Update and delete answered `500 Internal server error` (`expected 500 to be 404`, 2 failed). Add seats already answered 404 (1 passed), because it looks the event up again after writing.
 - **Green and refactor.**
@@ -103,7 +198,7 @@ Each cycle: the test was written first and run, its failure was checked to be th
   - Duplicate-code mapping and not-found mapping now share one `eventWriteError` function.
 - **A test removed.** After the refactor, the add-seats case failed. The replay modelled a lookup before the write that no longer exists, so the sequence it described could no longer happen. That case was removed; the existing "404 when adding seats to an unknown event" test still covers a missing event. Final result: `Test Files 11 passed (11)`, `Tests 173 passed (173)`.
 
-## 5. Verification tests (passed on first run)
+### 5. Verification tests (passed on first run)
 
 These tests were added for requirements that had no direct test. They passed the first time, which shows the existing code already behaved correctly. To make sure they would catch a regression, two guards were removed temporarily and the tests re-run. `git diff` confirmed the source was restored afterwards.
 
@@ -127,7 +222,7 @@ These tests were added for requirements that had no direct test. They passed the
 | Removed the cancellation guard (`count === 0` throws 409) | 1: the new stale-read test (`expected 200 to be 409`). No earlier test noticed, which confirms the coverage gap in section 3 |
 | Removed `availableSeats: { gte: quantity }` from the booking update | 6: more than available, sold out, 8 buyers for 5 seats, exact seats, 4 + 4, mixed concurrency (seats reached −1) |
 
-## 6. Bugs found and fixed
+### 6. Bugs found and fixed
 
 | # | Bug | Effect | Fix | Test |
 | --- | --- | --- | --- | --- |
@@ -140,7 +235,7 @@ These tests were added for requirements that had no direct test. They passed the
 
 Bugs 5 and 6 are narrow races: one needs the request to land on the exact millisecond, the other two admins acting on the same event at once. Both are fixed because the rule should hold everywhere, not because they were seen in use.
 
-## 7. Code quality review
+### 7. Code quality review
 
 | Area | Result |
 | --- | --- |
@@ -158,7 +253,7 @@ Bugs 5 and 6 are narrow races: one needs the request to land on the exact millis
 
 No abstractions were added beyond what the fixes needed. A repository layer or service classes were considered and not added, because the services are short and already depend only on Prisma.
 
-## 8. Commands and results after the audit
+### 8. Commands and results after the audit
 
 ```bash
 cd backend
@@ -188,11 +283,11 @@ npm run build            # exit 0; JS 496.55 kB (151.84 kB gzip), CSS 46.90 kB (
 
 None of these holds a business rule. `prisma/create-admin.js` runs in a child process, so coverage does not count it, but `createAdmin.test.js` tests it.
 
-## 9. Remaining gaps
+### 9. Remaining gaps
 
 - Concurrency is tested on SQLite only. The booking and cancellation guards are conditional updates, which also hold on databases that run transactions concurrently. On those databases the stale-read case is covered by the replay test, not by a real race.
 - `contains` search is case-insensitive only for ASCII letters (a SQLite `LIKE` limit).
 - There is no rate limiting on login or registration.
 - A booking request has no idempotency key. The page disables the button while a booking is sent, and a real double-click made one booking, but two scripted requests would make two.
 - Login does not apply the 72-byte limit. A user whose password is exactly 72 bytes could also sign in with that password plus extra characters, because bcrypt ignores them.
-- Frontend pages have no automated UI tests; they are checked by hand (see [TEST_REPORT.md](TEST_REPORT.md), Phase 10).
+- Frontend pages have no automated UI tests; they are checked by hand (see [test-report.md](test-report.md), Phase 10).

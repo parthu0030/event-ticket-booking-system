@@ -1,0 +1,117 @@
+# Submission checklist
+
+Each assessment requirement, its status, and how it was checked. The checks ran on 2026-12-11 against commit `3776ef8`, and were run again in the final audit ([final-quality-audit.md](final-quality-audit.md)), which also tested every user journey against the running app. Since that commit, only documentation, screenshots and the `prompts/` folder have changed. No application code changed, which was confirmed with `git diff HEAD` on `backend/src`, `backend/prisma`, `frontend/src` and both `package.json` files.
+
+**Key:** ✅ done and checked · ⚠️ partly done, or needs the author · ❌ not done
+
+## Summary
+
+| Area | Status |
+| --- | --- |
+| Backend API, database, auth, events, booking, cancellation | ✅ |
+| Tests and TDD evidence | ✅ (with the limits in [tdd-evidence.md](tdd-evidence.md#what-the-repository-can-and-cannot-prove)) |
+| Frontend | ✅ |
+| Documentation and screenshots | ✅ |
+| AI conversation history | ⚠️ Exported and redacted, but it ends part-way through Prompt 12 |
+| "My AI Usage" | ⚠️ Three short parts must be written or confirmed by the author |
+| GitHub | ⚠️ No remote yet; nothing has been pushed |
+
+## Backend
+
+| Requirement | Status | How it was checked |
+| --- | --- | --- |
+| REST API with the 11 required endpoints | ✅ | Each endpoint was found in `backend/src/routes`. All 180 backend tests pass |
+| Persistent database | ✅ | SQLite through Prisma. `npm run db:status` reports 2 migrations, "Database schema is up to date!". `tests/persistence.test.js` checks that a user, event and booking made through the API are still there, with their links, for a new process, and that the database's own constraints hold |
+| Registration and login | ✅ | `tests/auth.test.js`. In the API workflow check, registering with `role: "ADMIN"` in the body still created a `USER` |
+| JWT authentication | ✅ | `tests/session.test.js` (HttpOnly cookie, Bearer header, origin check), `tests/authorization.test.js` (malformed and expired tokens) and `tests/auth.test.js` (invalid token) |
+| Admin-only routes | ✅ | `tests/authorization.test.js`. In the workflow check, a customer creating an event got 403 |
+| Event create, list, update, delete | ✅ | `tests/events.test.js` |
+| Event search and filters | ✅ | `tests/events.test.js` (text, category, city, dates, prices, and `%` and `_` treated as ordinary characters) |
+| Booking with seat checks | ✅ | `tests/bookings.test.js`. In the workflow check, booking 2 tickets took the seats from 80 to 78 |
+| No overselling under concurrent bookings | ✅ | `tests/bookings.test.js` sends parallel bookings with `Promise.all` and checks the seat count never goes below zero |
+| Transaction rollback | ✅ | `tests/bookings.test.js` makes saving a booking fail inside the transaction and checks the seats were given back and no booking was saved. A second test does the same for cancellation |
+| Cancellation restores seats exactly once | ✅ | `tests/bookings.test.js`. In the workflow check, cancelling restored the seats from 78 to 80, and a second cancel got 409 |
+| Users cannot cancel other users' bookings | ✅ | `tests/bookings.test.js`: the answer is 404, so the booking's existence is not revealed |
+| Add seats (admin) | ✅ | `tests/events.test.js`, including the 100,000-seat ceiling |
+| Validation and error messages | ✅ | All 32 status and message pairs in [api-documentation.md](api-documentation.md) were found in `backend/src` |
+| Health check | ✅ | `GET /api/health` answered 200 with `"database":"connected"` |
+
+Each business rule is mapped to its tests in [test-report.md](test-report.md#key-business-rules-and-the-tests-that-cover-them).
+
+## Tests and TDD
+
+| Requirement | Status | How it was checked |
+| --- | --- | --- |
+| Backend tests pass | ✅ | `npm test` in `backend/`: **180 passed, 0 failed, 0 skipped**, 12 files, 8.99 s |
+| Backend coverage | ✅ | `npm run test:coverage`: statements 94.76 %, branches 91.53 %, functions 94.44 %, lines 95.00 % |
+| Frontend tests pass | ✅ | `npm test` in `frontend/`: **119 passed, 0 failed**, 11 files, 38 suites |
+| Tests use a real, separate database | ✅ | Tests run against `test.db`, reset before each test. A guard refuses to reset any other file ([testing-strategy.md](testing-strategy.md)) |
+| Red-Green-Refactor evidence | ✅ | The red runs of each phase are recorded in [test-report.md](test-report.md#red-green-history) and in the AI conversation history |
+| Commit history shows TDD | ⚠️ | The 9 commits are one per phase, so each holds both tests and code, and the history does not show red states on its own. This is explained in [tdd-evidence.md](tdd-evidence.md#what-the-repository-can-and-cannot-prove). History was not rewritten |
+| UI tests | ❌ | There are no browser or component tests. The UI was checked by hand in a browser ([ui-ux-audit.md](ui-ux-audit.md)) |
+
+## Frontend
+
+| Requirement | Status | How it was checked |
+| --- | --- | --- |
+| Uses the real API only | ✅ | The pages call the API through `src/services/`. No mock data in `frontend/src` |
+| Browse, search and event details | ✅ | Checked in the browser, and in screenshots 01–03 |
+| Login and registration | ✅ | Checked in the browser, and in screenshots 04–05 |
+| Booking and My bookings | ✅ | Checked in the browser with a throwaway account, and in screenshot 06 |
+| Admin dashboard and event management | ✅ | Checked in the browser, and in screenshots 07–08 |
+| Responsive layout | ✅ | Checked by hand at 1920, 1440, 1024, 768, 390 and 360 px ([ui-ux-audit.md](ui-ux-audit.md)), and in screenshots 09–10 |
+| Lint | ✅ | `npm run lint`: exit 0 |
+| Production build | ✅ | `npm run build`: exit 0. JavaScript 464.20 kB (145.01 kB gzipped), CSS 47.89 kB (9.34 kB gzipped). A build is not a deployment |
+
+## Documentation
+
+| Requirement | Status | Where |
+| --- | --- | --- |
+| README with setup steps | ✅ | [README.md](../README.md#installation-and-setup), using the real npm scripts |
+| API documentation | ✅ | [api-documentation.md](api-documentation.md), and a summary table in the README |
+| Database design | ✅ | [database-design.md](database-design.md), with an ER diagram |
+| Architecture | ✅ | [architecture.md](architecture.md) |
+| Test report | ✅ | [test-report.md](test-report.md) |
+| Testing strategy | ✅ | [testing-strategy.md](testing-strategy.md) |
+| TDD evidence | ✅ | [tdd-evidence.md](tdd-evidence.md) |
+| Screenshots | ✅ | 10 PNGs in [`screenshots/`](../screenshots/), captured from the running app with headless Chrome. All events shown are demo seed data. The admin screenshots show a throwaway account's email (`screenshots-…@example.com`), deleted afterwards |
+| Known limitations stated | ✅ | [README.md](../README.md#known-limitations) |
+| "My AI Usage" section | ⚠️ | [README.md](../README.md#my-ai-usage). The author still has to write what they reviewed personally and what they learned, and confirm whether any other AI tool was used |
+
+## AI conversation history
+
+| Requirement | Status | Detail |
+| --- | --- | --- |
+| Exports of the AI sessions | ⚠️ | [prompts/](../prompts/README.md) has the main Claude Code session and the rate-limiting side session, exported with the Claude desktop app. The main export ends at 14:11 UTC, part-way through Prompt 12. Export the session again at the end to include the rest |
+| Content preserved | ✅ | Every message, reply, tool call and tool result is kept, in order. Only API request records and app state files were left out; each is listed |
+| Sensitive data removed | ✅ | Test passwords, the author's email, account IDs, unrelated local project names and the macOS username were replaced. Every replacement is counted in [prompts/README.md](../prompts/README.md#redactions). A rescan found none left |
+| Other AI tools | ⚠️ | Unknown. Prompts 03 and 06 do not appear in either session. The author must confirm and, if needed, add those conversations |
+
+## Repository and GitHub
+
+| Requirement | Status | Detail |
+| --- | --- | --- |
+| No secrets committed | ✅ | No `.env`, database or build output is tracked. `.gitignore` covers `.env*` (except `.env.example`), `*.db`, `node_modules`, `dist`, `coverage`, logs and `.DS_Store` |
+| AI co-author attribution | ✅ | All 9 commits end with `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>` |
+| History preserved | ✅ | No rebase, amend or date change |
+| Prompt 12 and 13 changes committed | ✅ | Committed together in one commit on top of the existing history, with the AI co-author trailer |
+| Public GitHub repository | ❌ | The repository has no remote and nothing has been pushed. This needs the author's decision |
+| Large files | ✅ | The largest file is the main export, at 24.6 MB. That is under GitHub's 50 MB warning and 100 MB limit |
+
+## Not built
+
+These are stated in the README and are not hidden:
+
+- payments;
+- login rate limiting (written in a side session on branch `claude/auth-rate-limit`, but uncommitted and not merged);
+- password reset and email verification;
+- an admin list of all bookings;
+- server-side paging;
+- deployment and CI.
+
+## Before submitting
+
+1. Write the three ✍️ parts of "My AI Usage" in the README.
+2. Optionally, export the main session again after the final prompt ends, redact it the same way, and replace `prompts/01-gather-main-session.zip`.
+3. Create the GitHub repository, add it as `origin`, and push `main` (needs the author's approval).
+4. Check that the README renders on GitHub, including the Mermaid diagrams and screenshots.

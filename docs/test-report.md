@@ -2,6 +2,80 @@
 
 All results below come from real runs. Nothing is skipped or marked as pending.
 
+This report has two parts:
+
+- **[Final run for submission](#final-run-for-submission)**: the latest results of every check, and the business rules that matter most, each matched to the test that covers it.
+- **Phase records (Environment onwards)**: the red-green history and the manual browser checks from each phase, kept as they were recorded. The testing approach itself is in [testing-strategy.md](testing-strategy.md).
+
+## Final run for submission
+
+Run on 2026-12-11 on macOS, Node.js 25.2.1, from a clean working tree at commit `3776ef8`.
+
+| Check | Command | Result |
+| --- | --- | --- |
+| Backend tests | `cd backend && npm test` | **180 passed, 0 failed, 0 skipped** (12 files, 8.99 s) |
+| Backend coverage | `cd backend && npm run test:coverage` | 180 passed. Statements **94.76 %**, branches **91.53 %**, functions **94.44 %**, lines **95.00 %** |
+| Backend syntax | `node --check` on every tracked `.js` file in `backend/src` and `backend/prisma` | 36 files, 0 errors. The backend is plain JavaScript and has no build step or lint script |
+| Migrations | `cd backend && npm run db:status` | 2 migrations found, "Database schema is up to date!" |
+| Frontend tests | `cd frontend && npm test` | **119 passed, 0 failed, 0 skipped** (11 files, 38 suites) |
+| Frontend lint | `cd frontend && npm run lint` | Oxlint, exit code 0 |
+| Frontend build | `cd frontend && npm run build` | Exit code 0. JS 464.20 kB (145.01 kB gzip), CSS 47.89 kB (9.34 kB gzip) |
+| API health | `curl http://localhost:4000/api/health` | `200`, `"status":"ok","database":"connected"` |
+| Booking workflow against the running API | A throwaway customer, created and deleted by a script | 13 of 13 checks passed (below) |
+
+**Known failures:** none. **Skipped tests:** none.
+
+### Booking workflow against the running API
+
+A Node script used the running development API and database, the way the frontend does: the session cookie, plus the `Origin` header the API requires for cookie requests that change data. It registered a throwaway customer with a random password that was never printed. At the end it deleted the account and its booking, and checked that the database was back to 1 user, 19 events, 0 bookings, with every seat available.
+
+| Step | Result |
+| --- | --- |
+| Register with `"role": "ADMIN"` in the body | 201; the account is a `USER` |
+| Session cookie set on registration | Yes (the `HttpOnly` flag itself is checked by `tests/session.test.js`) |
+| Book without signing in | 401 |
+| Book 0 tickets | 400 |
+| Book 11 tickets | 400 `Validation failed` |
+| Book 2 tickets | 201, `CONFIRMED` |
+| Seats after booking | 80 → 78 |
+| My bookings | Lists the 1 booking |
+| Customer calls `POST /api/events` | 403 |
+| Cancel the booking | 200, `CANCELLED` |
+| Seats after cancelling | 78 → 80 |
+| Cancel again | 409 |
+| Read the booking straight from SQLite | `CANCELLED`, quantity 2 |
+
+### Key business rules and the tests that cover them
+
+All tests below are in `backend/tests/` and ran in the final run above. They go through the real Express app with Supertest and a real SQLite test database (`test.db`), so they are integration tests, not mocks.
+
+| Rule | Test file | Test |
+| --- | --- | --- |
+| Duplicate event codes | `events.test.js` | "rejects a duplicate event code"; "treats event codes as unique whatever their case, and keeps the first event"; "refuses another event's code and leaves both events unchanged" |
+| | `persistence.test.js` | "refuses a second event with the same code" (the database's unique index, without the API) |
+| Invalid ticket quantities | `bookings.test.js` | "accepts between 1 and 10 whole tickets per booking" (0, -1, 1.5, 11, "two" and a missing quantity are all 400); "rejects a quantity of … and books nothing" (one case each for 0, -2, 1.5, 11 and "2", checking the exact message) |
+| Insufficient seats | `bookings.test.js` | "rejects more tickets than there are seats available"; "rejects bookings for a sold-out event"; "lets a customer book exactly the seats that are left, then reports the event sold out" |
+| Booking past events | `bookings.test.js` | "rejects bookings for events that have already taken place" |
+| | `events.test.js` | "never returns past events" (search), and the start-time boundary tests from Phase 10 |
+| Concurrent bookings | `bookings.test.js` | "never oversells when many people book the last seats at once"; "lets only one of two 4-ticket bookings through when 5 seats are left"; "keeps every seat accounted for when bookings and a cancellation arrive together" |
+| Unauthorised admin access | `authorization.test.js` | "forbids a customer from admin endpoints and changes nothing"; "reads the role from the database, so a demoted admin loses access at once" |
+| | `events.test.js` | "refuses customers on every admin endpoint and changes nothing", plus a "forbids regular users" test for create, update, delete and add-seats |
+| | `auth.test.js` | "never lets a public registration choose the ADMIN role" |
+| Booking ownership | `bookings.test.js` | "stores a CONFIRMED booking for the signed-in user, whatever userId the request sends"; "returns only the signed-in user's bookings, newest first, with event details"; "does not let a user cancel someone else's booking, or learn that it exists"; "answers 404 for another user's already-cancelled booking too" |
+| Cancellation after the event starts | `bookings.test.js` | "refuses to cancel bookings for events that have already taken place"; "keeps a booking confirmed when its event has already started" |
+| Duplicate cancellation | `bookings.test.js` | "refuses to cancel the same booking twice and restores seats only once"; "restores seats only once when the same cancellation arrives twice at once"; "restores the seats once when five cancellations of one booking arrive together"; "does not restore the seats twice when the booking was cancelled after it was read" |
+| Seat restoration | `bookings.test.js` | "cancels a booking and restores its seats"; "restores exactly the cancelled booking's seats and leaves other bookings untouched"; "reports the event's restored availability in the cancellation response"; "rolls the whole cancellation back" (when restoring the seats fails) |
+| Rollback on failure | `bookings.test.js` | "gives the seats back if saving the booking fails" |
+| Database persistence | `persistence.test.js` | "keeps a user, event and booking made through the API, with their links, for a new process" (read back by a separate Node process); "will not delete a user or an event that still has bookings"; "will not store a booking for a user or an event that does not exist" |
+| Price history | `bookings.test.js` | "keeps the original price, quantity and booking time after a price change and a cancellation" |
+
+### Remaining limitations of the tests
+
+- **Concurrency runs on SQLite only.** SQLite serialises writes, so the concurrency tests show the conditional updates are correct under that model. They do not prove behaviour on a database with row-level locking (PostgreSQL, MySQL), which the project does not use.
+- **No automated UI tests.** The frontend's 119 tests cover its pure logic: filters, sorting, form validation, redirects, page metadata, `robots.txt` and image sizes. Pages and flows were checked by hand in a browser against the running API, in each phase below and in [ui-ux-audit.md](ui-ux-audit.md). No browser-testing framework was added.
+- **Coverage is for the backend only.** The frontend test runner (`node --test`) is not set up to measure coverage.
+- **Some red runs are recorded only in this document and the AI conversation history**, not as separate commits. Each commit contains a feature's tests together with its implementation ([tdd-evidence.md](tdd-evidence.md#what-the-repository-can-and-cannot-prove)).
+
 ## Environment
 
 | Item | Value |
@@ -27,7 +101,7 @@ npm test          # Explore, My bookings and admin logic, registration rules, ca
 
 ## Summary
 
-Latest full run: **12 test files, 180 tests, 180 passed, 0 failed, 0 skipped** (2026-12-11, 8.79 s, after [Phase 11](#phase-11-uiux-responsiveness-seo-and-performance)). Coverage at the end of Phase 10, before the sitemap was added: 94.48 % of statements, 91.40 % of branches, 93.90 % of functions, 94.73 % of lines ([details](tdd-evidence.md#8-commands-and-results-after-the-audit)).
+Latest full run: **12 test files, 180 tests, 180 passed, 0 failed, 0 skipped** (2026-12-11, 8.99 s; see [Final run for submission](#final-run-for-submission)). Coverage: 94.76 % of statements, 91.53 % of branches, 94.44 % of functions, 95.00 % of lines.
 
 | Test file | Feature | Tests | Passed | Failed |
 | --- | --- | --- | --- | --- |
@@ -247,7 +321,7 @@ The one test that passed was **"does not change seat counts (use add-seats inste
 | Booking | Reserves seats and stores unit and total prices. 401 without a token. 409 when too few seats remain or the event is sold out. 400 for a past event. Accepts only 1–10 whole tickets. 404 (with `Event not found`) for an unknown event |
 | Concurrency (booking) | 8 users book 1 ticket each for an event with 5 seats, all at once. Exactly 5 succeed (201) and 3 get 409. 0 seats remain and exactly 5 bookings exist |
 | Booking history | Only the signed-in user's bookings, newest first, with event details. 401 without a token |
-| Cancellation | Cancels and restores seats. A second cancellation gets 409 and does not restore seats again. Another user's booking gets 403. A past event's booking gets 400. 404 for an unknown booking, 401 without a token |
+| Cancellation | Cancels and restores seats. A second cancellation gets 409 and does not restore seats again. Another user's booking got 403 at this stage; Phase 8 changed it to 404 so the response no longer reveals that the booking exists. A past event's booking gets 400. 404 for an unknown booking, 401 without a token |
 | Concurrency (cancellation) | Two simultaneous cancellations of one 5-ticket booking: one 200 and one 409, and the event ends with exactly its 20 seats |
 
 ## Phase 4: frontend verification

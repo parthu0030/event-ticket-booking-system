@@ -4,6 +4,8 @@ Base URL (development): `http://localhost:4000/api`
 
 Every example response below was captured from the real API on 2026-12-11 (the session cookie and logout examples in a second capture after the authentication update). The capture ran the Express app in-process against the test database (`backend/prisma/test.db`), which is recreated on every `npm test`. It was not run against development data. The example records ("Asha Rao", "Docs Example Evening") were created for the capture and deleted afterwards. JWTs are shown as `"<jwt>"`.
 
+**Checked against the code for submission (2026-12-11):** all 17 endpoints in the [summary](#endpoint-summary) exist in `backend/src/routes/`, with the access shown. Every one of the 32 status-and-message pairs quoted in this document was found in `backend/src`. The behaviour is covered by the 180 backend tests ([test-report.md](test-report.md#final-run-for-submission)).
+
 ## Contents
 
 - [Conventions](#conventions)
