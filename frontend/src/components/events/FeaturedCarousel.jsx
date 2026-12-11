@@ -1,4 +1,4 @@
-import { ChevronLeft, ChevronRight } from 'lucide-react';
+import { ArrowRight, ChevronLeft, ChevronRight } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router';
 import { imageVariant } from '../../utils/events.js';
@@ -11,8 +11,10 @@ import EventImage from './EventImage.jsx';
 const ADVANCE_AFTER_MS = 6000;
 const SWIPE_THRESHOLD_PX = 50;
 
-const arrowClass =
+const sideArrowClass =
   'absolute top-1/2 z-10 hidden size-11 -translate-y-1/2 items-center justify-center rounded-full bg-white text-ink shadow-card ring-1 ring-line transition-colors hover:ring-neutral-400 lg:flex';
+const inlineArrowClass =
+  'flex size-10 items-center justify-center rounded-full bg-white text-ink ring-1 ring-line transition-colors hover:ring-neutral-400 lg:hidden';
 
 export function FeaturedCarouselSkeleton() {
   return (
@@ -34,6 +36,8 @@ export function FeaturedCarouselSkeleton() {
 
 // Homepage hero: one event at a time over a blurred copy of its photo. Advances every
 // few seconds unless the pointer or focus is inside it, or the user prefers reduced motion.
+// Previous/next arrows sit beside the slide on wide screens and around the dots on
+// smaller ones; touch users can also swipe.
 export default function FeaturedCarousel({ events }) {
   const [index, setIndex] = useState(0);
   const [paused, setPaused] = useState(false);
@@ -96,10 +100,13 @@ export default function FeaturedCarousel({ events }) {
           className="grid items-center gap-7 lg:grid-cols-[minmax(0,1fr)_minmax(0,22rem)] lg:gap-16 lg:px-12"
         >
           <div className="order-2 lg:order-1">
-            <p className="text-xs font-semibold tracking-wider text-accent uppercase">
-              {current.isFeatured ? 'Featured' : 'Coming up'} · {current.category}
+            <p className="flex flex-wrap items-center gap-2.5 text-xs font-semibold tracking-wider uppercase">
+              <span className={`rounded-full px-2.5 py-1 ${current.isFeatured ? 'bg-accent text-white' : 'bg-ink text-white'}`}>
+                {current.isFeatured ? 'Featured' : 'Coming up'}
+              </span>
+              <span className="text-muted">{current.category}</span>
             </p>
-            <p className="mt-3 text-sm font-semibold sm:text-base">{formatDayAndTime(current.date)}</p>
+            <p className="mt-4 text-sm font-semibold text-accent sm:text-base">{formatDayAndTime(current.date)}</p>
             <h2 className="mt-2 text-3xl leading-[1.08] font-bold tracking-tight text-balance sm:text-4xl lg:text-[52px]">
               {current.name}
             </h2>
@@ -111,7 +118,8 @@ export default function FeaturedCarousel({ events }) {
               {current.priceInPaise > 0 && <span className="text-sm font-normal text-muted"> per ticket</span>}
             </p>
             <Button to={`/events/${current.id}`} size="xl" rounded="xl" className="mt-6 sm:h-14 sm:px-10">
-              Book tickets
+              View event details
+              <ArrowRight aria-hidden="true" className="size-5" />
             </Button>
           </div>
 
@@ -129,29 +137,37 @@ export default function FeaturedCarousel({ events }) {
 
         {count > 1 && (
           <>
-            <button type="button" onClick={() => go(-1)} className={`${arrowClass} left-2`} aria-label="Previous featured event">
+            <button type="button" onClick={() => go(-1)} className={`${sideArrowClass} left-2`} aria-label="Previous featured event">
               <ChevronLeft aria-hidden="true" className="size-5" />
             </button>
-            <button type="button" onClick={() => go(1)} className={`${arrowClass} right-2`} aria-label="Next featured event">
+            <button type="button" onClick={() => go(1)} className={`${sideArrowClass} right-2`} aria-label="Next featured event">
               <ChevronRight aria-hidden="true" className="size-5" />
             </button>
-            <div className="mt-8 flex justify-center gap-1.5">
-              {events.map((event, dotIndex) => (
-                <button
-                  key={event.id}
-                  type="button"
-                  onClick={() => setIndex(dotIndex)}
-                  aria-label={`Show featured event ${dotIndex + 1}: ${event.name}`}
-                  aria-current={dotIndex === index % count ? 'true' : undefined}
-                  className="flex h-6 items-center"
-                >
-                  <span
-                    className={`block h-1.5 rounded-full transition-all ${
-                      dotIndex === index % count ? 'w-7 bg-ink' : 'w-1.5 bg-neutral-400/70 hover:bg-neutral-500'
-                    }`}
-                  />
-                </button>
-              ))}
+            <div className="mt-6 flex items-center justify-center gap-3 sm:mt-8 lg:gap-1.5">
+              <button type="button" onClick={() => go(-1)} className={inlineArrowClass} aria-label="Previous featured event">
+                <ChevronLeft aria-hidden="true" className="size-5" />
+              </button>
+              <div className="flex gap-1.5">
+                {events.map((event, dotIndex) => (
+                  <button
+                    key={event.id}
+                    type="button"
+                    onClick={() => setIndex(dotIndex)}
+                    aria-label={`Show featured event ${dotIndex + 1}: ${event.name}`}
+                    aria-current={dotIndex === index % count ? 'true' : undefined}
+                    className="flex h-10 min-w-6 items-center justify-center lg:h-6"
+                  >
+                    <span
+                      className={`block h-1.5 rounded-full transition-all ${
+                        dotIndex === index % count ? 'w-7 bg-ink' : 'w-1.5 bg-neutral-400/70 hover:bg-neutral-500'
+                      }`}
+                    />
+                  </button>
+                ))}
+              </div>
+              <button type="button" onClick={() => go(1)} className={inlineArrowClass} aria-label="Next featured event">
+                <ChevronRight aria-hidden="true" className="size-5" />
+              </button>
             </div>
           </>
         )}

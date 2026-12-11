@@ -87,7 +87,7 @@ export default function EventFilters({ filters, onChange }) {
       </FilterGroup>
 
       <FilterGroup title="Location">
-        <LocationSelector fullWidth />
+        <LocationSelector />
       </FilterGroup>
 
       <FilterGroup title="Price">

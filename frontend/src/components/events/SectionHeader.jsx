@@ -14,7 +14,7 @@ export default function SectionHeader({ id, title, description, linkTo, linkLabe
       {(linkTo || children) && (
         <div className="flex shrink-0 items-center gap-4">
           {linkTo && (
-            <Link to={linkTo} className="inline-flex items-center gap-1.5 text-sm font-medium text-ink hover:text-accent">
+            <Link to={linkTo} className="-my-2.5 inline-flex items-center gap-1.5 py-2.5 text-sm font-medium text-ink hover:text-accent">
               {linkLabel}
               <ArrowRight aria-hidden="true" className="size-4" />
             </Link>

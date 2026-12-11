@@ -20,6 +20,6 @@ Use the format the tool exports (Markdown, text, JSON or HTML) and keep the orig
 
 | # | File | Tool | Topic |
 | --- | --- | --- | --- |
-| 01 | *(to be added)* | Claude Code | Project setup (Phases 1–2), then the authentication, events and bookings APIs (TDD), the frontend design and build with admin features, verification and documentation (Prompt 02). One continuous session |
+| 01 | *(to be added)* | Claude Code | Project setup (Phases 1–2), then the authentication, events and bookings APIs (TDD), the frontend design and build with admin features, verification and documentation (Prompt 02), and the homepage, search and location work (Prompt 04). One continuous session |
 
 No exports have been added yet. The session above must be exported from Claude Code by the project author and added here unchanged.

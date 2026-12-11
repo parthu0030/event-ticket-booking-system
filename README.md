@@ -20,10 +20,16 @@ Gather is a full-stack event ticket booking system built for the Incubyte techni
 
 **Everyone**
 
-- Homepage with a featured-events carousel, category tiles, the most popular events and quick date and category filters.
+- Homepage with:
+  - a featured-events carousel
+  - category tiles with live counts
+  - a "Popular right now" rail, ranked by tickets booked; until at least 4 events have bookings it shows the featured events instead
+  - upcoming events with quick date and category filters
+  - city tiles with real event counts
+- Search dialog in the header with live results as you type, keyboard navigation, and the `/` and Ctrl/⌘ + K shortcuts.
 - Explore page with text search and filters for category, date, city, price range, plus removable filter chips and an empty state.
 - Event details: date and time, venue and address, organizer, description, price, seat availability and booking rules.
-- City selector in the header, built from the cities that have upcoming events.
+- City picker in the header, built from the cities that have upcoming events. It never asks for the device's location.
 
 **Signed-in users**
 

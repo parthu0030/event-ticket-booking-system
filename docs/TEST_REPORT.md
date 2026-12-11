@@ -22,7 +22,7 @@ npm test
 
 ## Summary
 
-Latest full run: **5 test files, 65 tests, 65 passed, 0 failed, 0 skipped** (2026-12-11, 4.26 s).
+Latest full run: **5 test files, 65 tests, 65 passed, 0 failed, 0 skipped** (2026-12-11, 4.40 s).
 
 | Test file | Feature | Tests | Passed | Failed |
 | --- | --- | --- | --- | --- |
@@ -33,7 +33,7 @@ Latest full run: **5 test files, 65 tests, 65 passed, 0 failed, 0 skipped** (202
 | `tests/bookings.test.js` | Booking, booking history, cancellation | 16 | 16 | 0 |
 | **Total** | | **65** | **65** | **0** |
 
-The frontend has no automated test suite. It was verified with Oxlint, a production build and manual checks in a browser against the running API. Those results are in [Phase 4](#phase-4-frontend-verification).
+The frontend has no automated test suite. It was verified with Oxlint, a production build and manual checks in a browser against the running API. Those results are in [Phase 4](#phase-4-frontend-verification) and [Phase 5](#phase-5-homepage-and-event-discovery-verification).
 
 ### Red-green history
 
@@ -239,4 +239,42 @@ Two layout bugs were found by these checks and fixed: the admin events table wid
 ### Clean-up after the checks
 
 The throwaway accounts, bookings and events created during these checks were deleted afterwards. Development data was left as 1 admin account, the 19 demo events and 0 bookings.
+
+## Phase 5: homepage and event discovery verification
+
+The homepage, search dialog and city picker were checked on 2026-12-11 against the running API with the same demo data. At the time the API returned 18 upcoming events in 4 cities, 4 of them featured, and 0 bookings. These are manual checks in the browser, not automated tests. No backend code changed in this phase.
+
+### Build and static checks
+
+| Check | Result |
+| --- | --- |
+| `npm run lint` (Oxlint) | Exit code 0, no warnings or errors |
+| `npm run build` | Exit code 0. JS 455.49 kB (140.91 kB gzip), CSS 42.03 kB (8.49 kB gzip) |
+| Backend `npm test` after the frontend changes | 65/65 passed (4.40 s) |
+
+### Flows checked in the browser
+
+| Flow | Result |
+| --- | --- |
+| Search: live results | Typing "mumbai" showed 6 results while typing. ↓ then Enter opened the highlighted event's details page |
+| Search: shortcuts and focus | `/` and Ctrl/⌘ + K open the dialog with the input focused. Esc closes it and returns focus to the search button |
+| Search: full results | "comedy" then Enter (nothing highlighted) opened `/events?q=comedy` with 3 events, matching the API |
+| Search: city scope | With New Delhi selected, "neon" showed the empty state. "Search all cities" cleared the city, kept focus in the input, and found the Mumbai event |
+| City picker | Opens on the current city. Arrow keys and Enter picked Bengaluru, focus returned to the button, and the homepage switched to Bengaluru events |
+| Category tiles | Counts matched the API (Music 3, Comedy 3, Sports 3, Food & Lifestyle 3, Workshops 2, Technology 2, Art & Culture 2). The Comedy tile opened `/events?category=Comedy` with 3 events |
+| City tiles | Mumbai 6, Bengaluru 5, Ahmedabad 4, New Delhi 3, matching the API. The Bengaluru tile selected the city and opened Explore with 5 events. The homepage then showed "Upcoming in Bengaluru · 5 events" and marked the tile as selected |
+| Popular / featured rail | With 0 bookings, the rail is titled "Featured events" and shows the 4 featured events. It is not called "Popular" without booking data |
+| Featured carousel | Previous and next change the slide. "View event details" opens the event |
+| Navigation | Home, Explore events and My bookings tabs, every "View all" link and the footer links go to the right routes |
+| Responsive layout | Homepage at 1440, 1024, 768, 390 and 360 px: no horizontal overflow and no broken images. Header, carousel, rails, city tiles, footer, the full-screen search dialog and the city popover were also checked visually at 390 and 360 px |
+| Browser console | No errors on a fresh load |
+
+These checks found and fixed six problems:
+
+- The search dialog stretched to its full maximum height on desktop.
+- Focus fell back to the page after "Search all cities".
+- The city tiles' category line was cut off at 1440 px.
+- The city tiles stacked in one tall column on phones.
+- The carousel dots and "View all" links were too small to tap.
+- The city name in the header was cut off at 360 px.
 

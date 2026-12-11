@@ -42,7 +42,7 @@ Vite exposes `VITE_*` variables to the browser, so never put secrets in this fil
 
 | Path | Page | Access |
 | --- | --- | --- |
-| `/` | Home: featured carousel, categories, popular events, all events with quick filters | Public |
+| `/` | Home: featured carousel, categories, popular (or featured) events, upcoming events with quick filters, cities (see [Homepage and discovery](#homepage-and-discovery)) | Public |
 | `/events` | Explore: search and filters, kept in the URL (`?q=&category=&date=&price=`) | Public |
 | `/events/:eventId` | Event details and booking | Public (booking needs sign-in) |
 | `/login`, `/register` | Sign in, create an account | Signed-out only |
@@ -84,6 +84,30 @@ How the app talks to the API:
   The API stays the authority. When a booking is refused (400 or 409, for example because someone else took the last seats), the page reloads the event and shows the API's message.
 - **No invented confirmations.** Confirmation dialogs show the booking returned by the API, including its real ID.
 
+## Homepage and discovery
+
+Every number and list on the homepage comes from the API. The page loads upcoming events twice: once for all cities (for the city tiles) and once for the selected city (for everything else).
+
+| Section | Data and behaviour |
+| --- | --- |
+| Featured carousel | Events with `isFeatured`, soonest first. If none are featured, it shows the next 4 upcoming events, labelled "Coming up" instead of "Featured". Each slide shows the image, category, date and time, venue and city, price and a "View event details" button. It has previous and next buttons and dots. It auto-advances, pauses on hover and focus, and stays still under `prefers-reduced-motion` |
+| Browse by category | The 7 categories, each with a fixed cover photo and its live count of upcoming events. A tile opens `/events?category=…`. Scrolls sideways on small screens |
+| Popular right now / Featured events | See the rule below |
+| Upcoming events | Soonest first (8 cards), with quick date and category chips that call `GET /events/search`. "View all" opens Explore with the same filters |
+| Explore by location | One tile per city that has upcoming events, with its real count and top categories. A tile selects that city and opens Explore. The selected city is marked |
+
+**The "popular" rule.** The API has no popularity field. The app ranks events by tickets actually sold (`totalSeats - availableSeats`, which only counts confirmed bookings). The rail is titled "Popular right now" only when at least 4 upcoming events have bookings (`MIN_RANKED_EVENTS` in `pages/HomePage.jsx`). Until then it shows the admin-featured events under the title "Featured events", so the page never claims a ranking it doesn't have.
+
+**Search** (`components/search/SearchDialog.jsx`). The header's search box (and the search icon on small screens) opens a dialog. Shortcuts: `/`, or Ctrl/⌘ + K.
+
+- Results arrive as you type (from 2 characters, after a 250 ms pause) from `GET /events/search?q=&city=`. The API matches name, venue, category and city, and only returns upcoming events.
+- The input is an ARIA combobox: ↑/↓ move through the results, Enter opens one (or the full results in Explore when none is highlighted), and Esc closes.
+- Results are scoped to the selected city. A "Search all cities" button clears the city.
+- States: category shortcuts before typing, skeleton rows while loading, an empty state with links to all cities and all events, and an error state with "Try again".
+- On phones the dialog fills the screen.
+
+**City picker** (`components/layout/CityPicker.jsx`). A popover listbox with "All cities" and the cities from `GET /events/cities`. It supports arrow keys, Home, End and Esc, and closes on an outside click. The choice is kept in `localStorage` and filters the homepage and Explore. The app never asks for the device's location.
+
 ## Project structure
 
 ```
@@ -92,8 +116,10 @@ frontend/
 ├── src/
 │   ├── components/
 │   │   ├── ui/                 Button, Badge, Dialog, Alert, form fields, FilterChip, ScrollRail, Skeleton, Spinner, EmptyState, ErrorState
-│   │   ├── layout/             Navbar (city selector, search, tabs), Footer, Container, PageHeader, ProfileMenu, Wordmark
-│   │   ├── events/             EventCard, EventGrid, EventRail, FeaturedCarousel, CategoryTiles, QuickFilters, EventFilters,
+│   │   ├── layout/             Navbar (tabs, search trigger), CityPicker, LocationSelector (Explore's city field), Footer,
+│   │   │                       Container, PageHeader, ProfileMenu, Wordmark
+│   │   ├── search/             SearchDialog (live search with keyboard navigation)
+│   │   ├── events/             EventCard, EventGrid, EventRail, FeaturedCarousel, CategoryTiles, CityTiles, QuickFilters, EventFilters,
 │   │   │                       BookingPanel, MobileBookingBar, QuantitySelector, AvailabilityMeter, BookingConfirmationDialog
 │   │   ├── bookings/           BookingCard, BookingDetailsDialog, CancelBookingDialog, BookingStatusBadge
 │   │   ├── admin/              EventForm (+ eventFormModel.js), EventsTable, StatCard, AddSeatsDialog, DeleteEventDialog
@@ -143,7 +169,8 @@ Tokens are defined once in `src/index.css` with Tailwind 4's `@theme`. Design ru
 
 Accessibility and responsiveness:
 
-- Pages work from 375 px wide upwards with no horizontal scrolling. The admin table scrolls inside its own card on small screens.
+- Pages work from 375 px wide upwards with no horizontal scrolling, and the homepage, header, search and city picker were also checked at 360 px. The admin table scrolls inside its own card on small screens.
+- Small controls (carousel dots, "View all" links) have enlarged tap areas.
 - There is a skip link, visible focus rings and labelled form fields.
 - Dialogs use the native `<dialog>` element.
 - The carousel respects `prefers-reduced-motion`.
@@ -151,3 +178,5 @@ Accessibility and responsiveness:
 ## Images
 
 Event images are the `imageUrl` values stored by admins. The optional demo events use photos hot-linked from [Unsplash](https://unsplash.com/license). If an event has no image, or the image fails to load, a neutral placeholder with the category icon is shown instead.
+
+The category tiles use one fixed Unsplash photo per category (set in `src/utils/categories.js`), so a tile never depends on which events exist. These are also hot-linked, so they need internet access; if one fails to load, the tile falls back to the same placeholder.

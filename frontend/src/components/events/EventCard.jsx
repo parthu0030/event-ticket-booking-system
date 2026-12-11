@@ -4,7 +4,7 @@ import { formatDayAndTime, formatPrice } from '../../utils/format.js';
 import EventImage from './EventImage.jsx';
 import EventStatusBadge from './EventStatusBadge.jsx';
 
-// Portrait card: photo on top, then date, name, venue and price.
+// Portrait card: photo on top, then date, name, venue, price and category.
 export default function EventCard({ event, className = '' }) {
   const ended = isPastEvent(event);
 
@@ -32,7 +32,12 @@ export default function EventCard({ event, className = '' }) {
         <p className="mt-1 truncate text-xs text-muted sm:text-sm">
           {event.venue}, {event.city}
         </p>
-        <p className="mt-auto pt-2 text-sm text-ink">{formatPrice(event.priceInPaise)}</p>
+        <div className="mt-auto flex items-center justify-between gap-2 pt-2.5">
+          <p className="shrink-0 text-sm font-medium text-ink">{formatPrice(event.priceInPaise)}</p>
+          <p className="min-w-0 truncate rounded-full bg-subtle px-2 py-0.5 text-[11px] font-medium text-muted sm:text-xs">
+            {event.category}
+          </p>
+        </div>
       </div>
     </Link>
   );

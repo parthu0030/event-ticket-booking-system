@@ -10,11 +10,12 @@ const COLUMNS = [
   {
     title: 'Explore',
     links: [
-      { to: '/events', label: 'All events' },
+      { to: '/events', label: 'Explore events' },
       { to: '/events?category=Music', label: 'Music' },
       { to: '/events?category=Comedy', label: 'Comedy' },
       { to: '/events?category=Sports', label: 'Sports' },
       { to: '/events?category=Workshops', label: 'Workshops' },
+      { to: '/events?category=Technology', label: 'Technology' },
     ],
   },
   {
@@ -32,7 +33,7 @@ const COLUMNS = [
       { to: '/about', label: 'About' },
       { to: '/contact', label: 'Contact' },
       { to: '/terms', label: 'Terms of use' },
-      { to: '/privacy', label: 'Privacy' },
+      { to: '/privacy', label: 'Privacy policy' },
     ],
   },
 ];
@@ -46,11 +47,11 @@ export default function Footer() {
 
   return (
     <footer className="border-t border-line bg-white">
-      <Container className="grid gap-10 py-14 sm:grid-cols-2 lg:grid-cols-[1.6fr_1fr_1fr_1fr]">
-        <div className="max-w-xs">
-          <Wordmark />
+      <Container className="grid grid-cols-2 gap-x-6 gap-y-10 py-12 sm:py-14 md:grid-cols-3 lg:grid-cols-[1.6fr_1fr_1fr_1fr]">
+        <div className="col-span-2 max-w-xs md:col-span-3 lg:col-span-1">
+          <Wordmark className="text-2xl" />
           <p className="mt-3 text-sm leading-relaxed text-muted">
-            Concerts, comedy, sport, workshops and more. Find what’s on and book your seats in a few steps.
+            Concerts, comedy, sport, workshops and more. Find what’s on near you and book your seats in a few steps.
           </p>
           {socialLinks.length > 0 && (
             <ul className="mt-5 flex flex-wrap gap-x-4 gap-y-2 text-sm">
@@ -71,7 +72,7 @@ export default function Footer() {
             <ul className="mt-4 space-y-2.5">
               {column.links.filter(visible).map((link) => (
                 <li key={link.label}>
-                  <Link to={link.to} className="text-sm text-muted transition-colors hover:text-ink">
+                  <Link to={link.to} className="inline-block py-0.5 text-sm text-muted transition-colors hover:text-ink">
                     {link.label}
                   </Link>
                 </li>
@@ -81,9 +82,21 @@ export default function Footer() {
         ))}
       </Container>
       <div className="border-t border-line">
-        <Container className="flex flex-col gap-1 py-6 text-sm text-muted sm:flex-row sm:justify-between">
-          <p>© {currentYear} Gather. All rights reserved.</p>
-          <p>Prices in Indian rupees (₹).</p>
+        <Container className="flex flex-col gap-3 py-6 text-sm text-muted sm:flex-row sm:items-center sm:justify-between">
+          <p>
+            © {currentYear} Gather · Prices in Indian rupees (₹)
+          </p>
+          <nav aria-label="Legal" className="flex gap-5">
+            <Link to="/terms" className="hover:text-ink">
+              Terms
+            </Link>
+            <Link to="/privacy" className="hover:text-ink">
+              Privacy
+            </Link>
+            <Link to="/contact" className="hover:text-ink">
+              Contact
+            </Link>
+          </nav>
         </Container>
       </div>
     </footer>

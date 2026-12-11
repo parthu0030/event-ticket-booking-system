@@ -1,8 +1,9 @@
 import { Link } from 'react-router';
 
-export default function Wordmark({ className = '' }) {
+// `className` sets the size (text-xl by default), so callers never stack two text sizes.
+export default function Wordmark({ className = 'text-xl' }) {
   return (
-    <Link to="/" className={`text-xl font-semibold tracking-tight ${className}`} aria-label="Gather home">
+    <Link to="/" className={`shrink-0 font-semibold tracking-tight ${className}`} aria-label="Gather home">
       gather<span className="text-accent">.</span>
     </Link>
   );

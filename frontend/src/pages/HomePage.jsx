@@ -1,6 +1,7 @@
 import { CalendarX2 } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import CategoryTiles from '../components/events/CategoryTiles.jsx';
+import CityTiles from '../components/events/CityTiles.jsx';
 import EventGrid from '../components/events/EventGrid.jsx';
 import EventRail from '../components/events/EventRail.jsx';
 import FeaturedCarousel, { FeaturedCarouselSkeleton } from '../components/events/FeaturedCarousel.jsx';
@@ -15,10 +16,33 @@ import useCity from '../hooks/useCity.js';
 import useDocumentTitle from '../hooks/useDocumentTitle.js';
 import * as eventService from '../services/eventService.js';
 import { rangeForPreset } from '../utils/dateRanges.js';
-import { byPopularity } from '../utils/events.js';
+import { byPopularity, seatsSold } from '../utils/events.js';
 import { pluralize } from '../utils/format.js';
 
-const ALL_EVENTS_LIMIT = 8;
+const UPCOMING_LIMIT = 8;
+const RAIL_LIMIT = 10;
+// "Popular" is only claimed when enough events have real bookings to rank.
+const MIN_RANKED_EVENTS = 4;
+
+// The second rail ranks events by tickets actually booked (totalSeats - availableSeats).
+// Until enough events have bookings, it honestly switches to the admin-featured events.
+function secondRail(events, city) {
+  const booked = events.filter((event) => seatsSold(event) > 0).sort(byPopularity);
+  if (booked.length >= MIN_RANKED_EVENTS) {
+    return {
+      title: city ? `Popular in ${city}` : 'Popular right now',
+      description: 'Ranked by tickets booked',
+      events: booked.slice(0, RAIL_LIMIT),
+    };
+  }
+  const featured = events.filter((event) => event.isFeatured);
+  if (featured.length === 0) return null;
+  return {
+    title: 'Featured events',
+    description: 'Highlighted by Gather, soonest first',
+    events: featured.slice(0, RAIL_LIMIT),
+  };
+}
 
 function exploreLink(filters) {
   const params = new URLSearchParams(Object.entries(filters).filter(([, value]) => value));
@@ -26,7 +50,9 @@ function exploreLink(filters) {
   return query ? `/events?${query}` : '/events';
 }
 
-function AllEventsSection({ city }) {
+// Upcoming events in date order (the API sorts soonest first), with quick date and
+// category filters that use the search endpoint.
+function UpcomingSection({ city }) {
   const [filters, setFilters] = useState({ date: '', category: '' });
   const { data, error, isLoading, reload } = useAsync(() => {
     const range = rangeForPreset(filters.date);
@@ -60,8 +86,8 @@ function AllEventsSection({ city }) {
   } else {
     content = (
       <>
-        <EventGrid events={events.slice(0, ALL_EVENTS_LIMIT)} />
-        {events.length > ALL_EVENTS_LIMIT && (
+        <EventGrid events={events.slice(0, UPCOMING_LIMIT)} />
+        {events.length > UPCOMING_LIMIT && (
           <div className="mt-8 flex justify-center">
             <Button to={exploreLink(filters)} variant="secondary" size="lg" rounded="xl">
               See all {events.length} events
@@ -73,13 +99,16 @@ function AllEventsSection({ city }) {
   }
 
   return (
-    <section aria-labelledby="all-events">
+    <section aria-labelledby="upcoming-events">
       <SectionHeader
-        id="all-events"
-        title="All events"
-        description={hasFilters || isLoading ? undefined : pluralize(events.length, 'upcoming event')}
+        id="upcoming-events"
+        title={city ? `Upcoming in ${city}` : 'Upcoming events'}
+        description={
+          isLoading
+            ? 'Soonest first'
+            : `Soonest first · ${pluralize(events.length, hasFilters ? 'match' : 'event', hasFilters ? 'matches' : 'events')}`
+        }
         linkTo={exploreLink(filters)}
-        linkLabel="Explore"
       />
       <QuickFilters filters={filters} onChange={(change) => setFilters((current) => ({ ...current, ...change }))} />
       <div className={`mt-6 transition-opacity ${isLoading && data ? 'opacity-60' : ''}`}>{content}</div>
@@ -92,13 +121,15 @@ export default function HomePage() {
   const { city, setCity } = useCity();
   const { data, error, isLoading, reload } = useAsync(() => eventService.listEvents(), []);
 
-  // The API returns upcoming events soonest first; the homepage narrows them to the chosen city.
-  const events = useMemo(() => (data ?? []).filter((event) => !city || event.city === city), [data, city]);
+  // The API returns upcoming events (all cities) soonest first; most sections narrow
+  // them to the chosen city, while "Explore by location" uses every city.
+  const allEvents = useMemo(() => data ?? [], [data]);
+  const events = useMemo(() => allEvents.filter((event) => !city || event.city === city), [allEvents, city]);
   const featured = useMemo(() => {
     const picked = events.filter((event) => event.isFeatured);
     return picked.length > 0 ? picked : events.slice(0, 4);
   }, [events]);
-  const popular = useMemo(() => [...events].sort(byPopularity).slice(0, 10), [events]);
+  const rail = useMemo(() => secondRail(events, city), [events, city]);
   const place = city || 'every city';
 
   if (error && !data) {
@@ -139,17 +170,13 @@ export default function HomePage() {
         ) : (
           <>
             <CategoryTiles events={events} isLoading={!loaded} />
-            <EventRail
-              id="popular-events"
-              title={city ? `Popular in ${city}` : 'Popular right now'}
-              description="Most booked first"
-              linkTo="/events"
-              events={popular}
-              isLoading={!loaded}
-            />
-            <AllEventsSection key={city} city={city} />
+            {loaded && rail && (
+              <EventRail id="second-rail" title={rail.title} description={rail.description} linkTo="/events" events={rail.events} />
+            )}
+            <UpcomingSection key={city} city={city} />
           </>
         )}
+        <CityTiles events={allEvents} isLoading={!loaded} />
       </Container>
     </>
   );
