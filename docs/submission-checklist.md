@@ -97,10 +97,10 @@ Each business rule is mapped to its tests in [test-report.md](test-report.md#key
 | Requirement | Status | Detail |
 | --- | --- | --- |
 | No secrets committed | ✅ | No `.env`, database or build output is tracked. `.gitignore` covers `.env*` (except `.env.example`), `*.db`, `node_modules`, `dist`, `coverage`, logs and `.DS_Store` |
-| AI co-author attribution | ✅ | All 11 commits end with `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>` |
+| AI co-author attribution | ✅ | Every commit ends with `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>` |
 | History preserved | ✅ | No rebase, amend or date change |
 | Prompt 12 and 13 changes committed | ✅ | Committed together in one commit on top of the existing history, with the AI co-author trailer |
-| Gather Match changes committed | ⚠️ | Not yet. The Prompt 14 changes are in the working tree only, waiting for the author's approval to commit and push |
+| Gather Match changes committed | ✅ | Committed as `0e3706e` on top of the existing history, with the AI co-author trailer, and pushed with the author's approval |
 | Public GitHub repository | ✅ | <https://github.com/parthu0030/event-ticket-booking-system>, created new for this assessment and pushed with the author's approval. The README, screenshots and diagrams were checked on GitHub ([final-quality-audit.md](final-quality-audit.md#13-github-repository-status)) |
 | Large files | ✅ | The largest file is the main export, at 24.6 MB. That is under GitHub's 50 MB warning and 100 MB limit |
 
@@ -118,6 +118,5 @@ These are stated in the README and are not hidden:
 ## Before submitting
 
 1. Write the three ✍️ parts of "My AI Usage" in the README.
-2. Commit and push the Gather Match (Prompt 14) changes.
-3. Optionally, export the main session again after the final prompt ends, redact it the same way, and replace `prompts/01-gather-main-session.zip`.
-4. Commit and push those changes to the GitHub repository.
+2. Optionally, export the main session again after the final prompt ends, redact it the same way, and replace `prompts/01-gather-main-session.zip`.
+3. Commit and push those changes to the GitHub repository.
