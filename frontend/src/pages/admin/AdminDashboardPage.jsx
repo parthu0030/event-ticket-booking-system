@@ -1,4 +1,4 @@
-import { CalendarPlus } from 'lucide-react';
+import { CalendarPlus, RotateCw } from 'lucide-react';
 import { Link } from 'react-router';
 import EventAdminStatus from '../../components/admin/EventAdminStatus.jsx';
 import StatCard from '../../components/admin/StatCard.jsx';
@@ -10,10 +10,10 @@ import Skeleton from '../../components/ui/Skeleton.jsx';
 import useAsync from '../../hooks/useAsync.js';
 import useDocumentTitle from '../../hooks/useDocumentTitle.js';
 import * as eventService from '../../services/eventService.js';
-import { isPastEvent, isSellingFast, isSoldOut, seatsSold } from '../../utils/events.js';
-import { formatDayAndTime } from '../../utils/format.js';
+import { summarizeEvents } from '../../utils/adminEvents.js';
+import { isPastEvent, isSellingFast, isSoldOut } from '../../utils/events.js';
+import { formatDayAndTime, pluralize } from '../../utils/format.js';
 
-const sum = (items, pick) => items.reduce((total, item) => total + pick(item), 0);
 const number = (value) => value.toLocaleString('en-IN');
 
 function EventList({ title, events, emptyText }) {
@@ -55,14 +55,39 @@ export default function AdminDashboardPage() {
   useDocumentTitle('Admin overview');
   const { data, error, isLoading, reload } = useAsync(() => eventService.listEvents({ includePast: true }), []);
 
-  if (error && !data) return <ErrorState title="We couldn’t load events" error={error} onRetry={reload} />;
+  const header = (
+    <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+      <div>
+        <h1 className="text-2xl font-bold tracking-tight sm:text-3xl">Overview</h1>
+        <p className="mt-1 text-sm text-muted">Figures read from the event records when this page loaded.</p>
+      </div>
+      {data && (
+        <Button variant="secondary" size="sm" onClick={reload} loading={isLoading} className="self-start sm:self-auto">
+          {!isLoading && <RotateCw aria-hidden="true" className="size-4" />}
+          Refresh
+        </Button>
+      )}
+    </div>
+  );
 
-  if (isLoading && !data) {
+  if (error && !data) {
     return (
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4" aria-hidden="true">
-        {[0, 1, 2, 3].map((index) => (
-          <Skeleton key={index} className="h-28 rounded-xl" />
-        ))}
+      <div className="space-y-8">
+        {header}
+        <ErrorState title="We couldn’t load events" error={error} onRetry={reload} />
+      </div>
+    );
+  }
+
+  if (!data) {
+    return (
+      <div className="space-y-8">
+        {header}
+        <div className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4" aria-hidden="true">
+          {[0, 1, 2, 3].map((index) => (
+            <Skeleton key={index} className="h-28 rounded-xl" />
+          ))}
+        </div>
       </div>
     );
   }
@@ -70,39 +95,60 @@ export default function AdminDashboardPage() {
   const events = data;
   if (events.length === 0) {
     return (
-      <EmptyState
-        icon={CalendarPlus}
-        title="No events yet"
-        description="Create your first event and it will appear on the homepage straight away."
-        action={<Button to="/admin/events/new">Create event</Button>}
-      />
+      <div className="space-y-8">
+        {header}
+        <EmptyState
+          icon={CalendarPlus}
+          title="No events yet"
+          description="Create your first event and it will appear on the website straight away."
+          action={<Button to="/admin/events/new">Create event</Button>}
+        />
+      </div>
     );
   }
 
+  const stats = summarizeEvents(events);
   const upcoming = events.filter((event) => !isPastEvent(event));
-  const ticketsSold = sum(events, seatsSold);
-  const capacity = sum(upcoming, (event) => event.totalSeats);
-  const openSeats = sum(upcoming, (event) => event.availableSeats);
-  const soldOut = upcoming.filter(isSoldOut);
   const needsAttention = upcoming.filter((event) => isSoldOut(event) || isSellingFast(event));
 
   return (
     <div className="space-y-8">
-      <div>
-        <h1 className="text-2xl font-bold tracking-tight sm:text-3xl">Overview</h1>
-        <p className="mt-1 text-sm text-muted">Live figures from the events and bookings in the database.</p>
-      </div>
+      {header}
 
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <StatCard label="Upcoming events" value={number(upcoming.length)} detail={`${number(events.length - upcoming.length)} ended`} />
-        <StatCard label="Tickets booked" value={number(ticketsSold)} detail="Confirmed tickets across all events" />
-        <StatCard
-          label="Seats still available"
-          value={number(openSeats)}
-          detail={capacity ? `${Math.round((openSeats / capacity) * 100)}% of upcoming capacity` : 'No upcoming capacity'}
-        />
-        <StatCard label="Sold out" value={number(soldOut.length)} detail="Upcoming events with no seats left" />
-      </div>
+      <section aria-labelledby="events-figures">
+        <h2 id="events-figures" className="mb-3 text-sm font-semibold text-muted">
+          Events
+        </h2>
+        <div className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
+          <StatCard label="Total events" value={number(stats.total)} detail="Every event in the database" />
+          <StatCard label="Upcoming events" value={number(stats.upcoming)} detail="Not started yet, so open for booking" />
+          <StatCard label="Past events" value={number(stats.past)} detail="Started or finished; bookings closed" />
+          <StatCard
+            label="Seats available"
+            value={number(stats.seatsAvailable)}
+            detail={`Across the ${pluralize(stats.upcoming, 'upcoming event')}`}
+          />
+        </div>
+      </section>
+
+      <section aria-labelledby="booking-figures">
+        <h2 id="booking-figures" className="mb-3 text-sm font-semibold text-muted">
+          Bookings
+        </h2>
+        <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+          <StatCard
+            label="Tickets booked"
+            value={number(stats.ticketsBooked)}
+            detail="Confirmed tickets across all events: total seats minus seats available, which only bookings and cancellations change"
+          />
+          <StatCard
+            label="Confirmed bookings"
+            value="Not available"
+            unavailable
+            detail="The API has no admin endpoint for bookings, so the number of bookings cannot be shown. Tickets booked is exact."
+          />
+        </div>
+      </section>
 
       <div className="grid gap-6 lg:grid-cols-2">
         <EventList title="Next up" events={upcoming.slice(0, 5)} emptyText="There are no upcoming events." />

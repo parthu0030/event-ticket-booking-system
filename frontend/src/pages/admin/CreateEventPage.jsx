@@ -15,15 +15,18 @@ export default function CreateEventPage() {
   async function handleSubmit(payload) {
     const created = await eventService.createEvent(payload);
     refreshCities();
-    showToast({ title: 'Event created', description: created.name });
-    navigate('/admin/events');
+    showToast({ title: 'Event created', description: `${created.name} is now on sale.` });
+    // Open the list on the new event, so it is easy to find, view or edit.
+    navigate(`/admin/events?q=${encodeURIComponent(created.code)}`);
   }
 
   return (
     <div>
-      <BackLink to="/admin/events">Events</BackLink>
+      <BackLink to="/admin/events">Manage events</BackLink>
       <h1 className="mt-4 text-2xl font-bold tracking-tight sm:text-3xl">Create event</h1>
-      <p className="mt-1 mb-8 text-sm text-muted">The event goes on sale as soon as it is created.</p>
+      <p className="mt-1 mb-8 text-sm text-muted">
+        The event goes on sale on the website as soon as it is created. Every field is required unless marked optional.
+      </p>
       <EventForm onSubmit={handleSubmit} onCancel={() => navigate('/admin/events')} submitLabel="Create event" />
     </div>
   );

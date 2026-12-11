@@ -56,17 +56,18 @@ export default function App() {
             <Route path="profile" element={<ProfilePage />} />
           </Route>
 
-          {/* Admins (the API enforces the same rule) */}
-          <Route path="admin" element={<AdminRoute />}>
-            <Route element={<AdminLayout />}>
-              <Route index element={<AdminDashboardPage />} />
-              <Route path="events" element={<ManageEventsPage />} />
-              <Route path="events/new" element={<CreateEventPage />} />
-              <Route path="events/:eventId/edit" element={<EditEventPage />} />
-            </Route>
-          </Route>
 
           <Route path="*" element={<NotFoundPage />} />
+        </Route>
+
+        {/* Admins only, in their own layout. The API enforces the same rule on every admin endpoint. */}
+        <Route path="admin" element={<AdminRoute />}>
+          <Route element={<AdminLayout />}>
+            <Route index element={<AdminDashboardPage />} />
+            <Route path="events" element={<ManageEventsPage />} />
+            <Route path="events/new" element={<CreateEventPage />} />
+            <Route path="events/:eventId/edit" element={<EditEventPage />} />
+          </Route>
         </Route>
       </Routes>
     </>

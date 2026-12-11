@@ -1,31 +1,17 @@
 import { LayoutDashboard, LogOut, Ticket } from 'lucide-react';
-import { useState } from 'react';
 import Container from '../components/layout/Container.jsx';
 import PageHeader from '../components/layout/PageHeader.jsx';
 import Badge from '../components/ui/Badge.jsx';
 import Button from '../components/ui/Button.jsx';
 import useAuth from '../hooks/useAuth.js';
 import useDocumentTitle from '../hooks/useDocumentTitle.js';
-import useToast from '../hooks/useToast.js';
-import { getErrorMessage } from '../utils/errors.js';
+import useLogout from '../hooks/useLogout.js';
 import { formatShortDate } from '../utils/format.js';
 
 export default function ProfilePage() {
   useDocumentTitle('Profile');
-  const { user, isAdmin, logout } = useAuth();
-  const showToast = useToast();
-  const [isLoggingOut, setIsLoggingOut] = useState(false);
-
-  async function handleLogout() {
-    setIsLoggingOut(true);
-    try {
-      await logout();
-      showToast({ title: 'You’re logged out' });
-    } catch (error) {
-      setIsLoggingOut(false);
-      showToast({ title: 'We couldn’t log you out', description: getErrorMessage(error), tone: 'error' });
-    }
-  }
+  const { user, isAdmin } = useAuth();
+  const { logout: handleLogout, isLoggingOut } = useLogout();
 
   return (
     <Container className="py-8 sm:py-10">

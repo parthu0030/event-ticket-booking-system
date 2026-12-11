@@ -2,7 +2,7 @@ import { Outlet } from 'react-router';
 import Footer from '../components/layout/Footer.jsx';
 import Navbar from '../components/layout/Navbar.jsx';
 
-export default function MainLayout() {
+export default function MainLayout({ children }) {
   return (
     <div className="flex min-h-screen flex-col">
       <a
@@ -13,7 +13,7 @@ export default function MainLayout() {
       </a>
       <Navbar />
       <main id="main" className="flex-1">
-        <Outlet />
+        {children ?? <Outlet />}
       </main>
       <Footer />
     </div>

@@ -2,8 +2,7 @@ import { ChevronDown, LayoutDashboard, LogOut, Ticket, UserRound } from 'lucide-
 import { useEffect, useId, useRef, useState } from 'react';
 import { Link } from 'react-router';
 import useAuth from '../../hooks/useAuth.js';
-import useToast from '../../hooks/useToast.js';
-import { getErrorMessage } from '../../utils/errors.js';
+import useLogout from '../../hooks/useLogout.js';
 import Badge from '../ui/Badge.jsx';
 
 function initials(name) {
@@ -20,11 +19,11 @@ const itemClass =
 
 // Account dropdown in the navbar. A disclosure (button plus panel of links) rather than an
 // ARIA menu, so Tab moves through it as usual; Esc closes it and returns focus to the button.
-export default function ProfileMenu() {
-  const { user, isAdmin, logout } = useAuth();
-  const showToast = useToast();
+// `compact` hides the first name next to the avatar (the admin header shows the name itself).
+export default function ProfileMenu({ compact = false }) {
+  const { user, isAdmin } = useAuth();
+  const { logout, isLoggingOut } = useLogout();
   const [open, setOpen] = useState(false);
-  const [isLoggingOut, setIsLoggingOut] = useState(false);
   const containerRef = useRef(null);
   const buttonRef = useRef(null);
   const panelId = useId();
@@ -55,19 +54,6 @@ export default function ProfileMenu() {
     if (event.relatedTarget && !containerRef.current?.contains(event.relatedTarget)) setOpen(false);
   }
 
-  async function handleLogout() {
-    setIsLoggingOut(true);
-    try {
-      // Clears the session cookie on the server, then the signed-in state, then goes home.
-      await logout();
-      showToast({ title: 'You’re logged out' });
-    } catch (error) {
-      // The cookie could not be cleared, so the user is still signed in. Say so.
-      setIsLoggingOut(false);
-      showToast({ title: 'We couldn’t log you out', description: getErrorMessage(error), tone: 'error' });
-    }
-  }
-
   const firstName = user.name.split(' ')[0];
 
   return (
@@ -87,7 +73,7 @@ export default function ProfileMenu() {
         >
           {initials(user.name)}
         </span>
-        <span className="hidden max-w-28 truncate text-sm font-medium sm:block">{firstName}</span>
+        {!compact && <span className="hidden max-w-28 truncate text-sm font-medium sm:block">{firstName}</span>}
         <ChevronDown
           aria-hidden="true"
           className={`size-4 text-muted transition-transform ${open ? 'rotate-180' : ''}`}
@@ -129,7 +115,7 @@ export default function ProfileMenu() {
             )}
           </ul>
           <div className="border-t border-line pt-2">
-            <button type="button" onClick={handleLogout} disabled={isLoggingOut} className={itemClass}>
+            <button type="button" onClick={logout} disabled={isLoggingOut} className={itemClass}>
               <LogOut aria-hidden="true" className="size-4 text-muted" />
               {isLoggingOut ? 'Logging out…' : 'Log out'}
             </button>

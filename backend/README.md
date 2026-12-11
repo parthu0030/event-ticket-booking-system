@@ -2,7 +2,7 @@
 
 REST API for the Gather event ticket booking system, built with Express 5, Prisma 7 and SQLite.
 
-> **Status:** implemented and tested. Authentication with `USER` (customer) and `ADMIN` roles and HttpOnly cookie sessions, events (listing, search, filters, admin CRUD, add seats) and bookings (book, history, cancel) are complete. 116 Vitest + Supertest tests pass. Every endpoint is documented in [docs/API_DOCUMENTATION.md](../docs/API_DOCUMENTATION.md).
+> **Status:** implemented and tested. Authentication with `USER` (customer) and `ADMIN` roles and HttpOnly cookie sessions, events (listing, search, filters, admin CRUD, add seats) and bookings (book, history, cancel) are complete. 140 Vitest + Supertest tests pass. Every endpoint is documented in [docs/API_DOCUMENTATION.md](../docs/API_DOCUMENTATION.md).
 
 ## Requirements
 
@@ -113,7 +113,7 @@ backend/
 │   ├── authorization.test.js  Missing, malformed, forged, expired and unsigned tokens; customer vs admin access; token claims
 │   ├── session.test.js        Session cookie, logout, cross-site request protection, CORS credentials
 │   ├── sessionCookie.test.js  Cookie options (Secure, SameSite) and cookie parsing
-│   ├── events.test.js         Listing, search, cities, admin CRUD, add seats
+│   ├── events.test.js         Listing, search, cities, admin access, create, update, delete and add-seats rules
 │   └── bookings.test.js       Booking, history, ownership, cancellation, seat restoration, rollback, concurrency
 ├── prisma.config.js           Prisma CLI configuration (schema, migrations, datasource)
 ├── vitest.config.js

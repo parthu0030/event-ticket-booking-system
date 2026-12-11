@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import useCity from '../../hooks/useCity.js';
 import { CATEGORY_NAMES } from '../../utils/categories.js';
 import { getErrorMessage, getFieldErrors } from '../../utils/errors.js';
@@ -19,6 +19,12 @@ import {
   toFormValues,
   validateEventValues,
 } from './eventFormModel.js';
+
+// The order the fields appear in, so focus goes to the first problem on screen.
+const FIELD_ORDER = [
+  'name', 'code', 'category', 'organizer', 'description', 'date', 'time',
+  'venue', 'city', 'address', 'price', 'totalSeats', 'imageUrl',
+];
 
 function FormSection({ title, description, children }) {
   return (
@@ -43,6 +49,7 @@ export default function EventForm({ event, onSubmit, onCancel, submitLabel }) {
   const [formError, setFormError] = useState(null);
   const [notice, setNotice] = useState(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const inFlight = useRef(false); // Blocks a second request before the re-render disables the button.
   const { cities } = useCity();
 
   function update(field, value) {
@@ -52,6 +59,8 @@ export default function EventForm({ event, onSubmit, onCancel, submitLabel }) {
       return next;
     });
     setErrors((current) => ({ ...current, [field]: undefined, ...(field === 'name' && !codeEdited ? { code: undefined } : {}) }));
+    // The summary message describes the last attempt; once the admin edits, it is out of date.
+    setFormError(null);
     setNotice(null);
   }
 
@@ -68,11 +77,12 @@ export default function EventForm({ event, onSubmit, onCancel, submitLabel }) {
     setFormError(null);
     setNotice(null);
 
+    if (inFlight.current) return;
     const nextErrors = validateEventValues(values, { initialValues: isEdit ? initialValues : undefined, includeSeats: !isEdit });
     setErrors(nextErrors);
     if (Object.keys(nextErrors).length > 0) {
       setFormError('Please fix the highlighted fields.');
-      document.getElementById(`event-${Object.keys(nextErrors)[0]}`)?.focus();
+      focusFirstError(nextErrors);
       return;
     }
 
@@ -82,6 +92,7 @@ export default function EventForm({ event, onSubmit, onCancel, submitLabel }) {
       return;
     }
 
+    inFlight.current = true;
     setIsSubmitting(true);
     try {
       await onSubmit(payload);
@@ -89,10 +100,19 @@ export default function EventForm({ event, onSubmit, onCancel, submitLabel }) {
       const serverErrors = Object.fromEntries(
         Object.entries(getFieldErrors(requestError)).map(([field, message]) => [mapServerField(field), message]),
       );
+      // 409 is the API's answer to a code another event already uses.
+      if (requestError?.response?.status === 409) serverErrors.code = getErrorMessage(requestError);
       setErrors(serverErrors);
       setFormError(getErrorMessage(requestError));
+      focusFirstError(serverErrors);
+      inFlight.current = false;
       setIsSubmitting(false);
     }
+  }
+
+  function focusFirstError(fieldErrors) {
+    const first = FIELD_ORDER.find((field) => fieldErrors[field]);
+    if (first) document.getElementById(`event-${first}`)?.focus();
   }
 
   const imagePreview = values.imageUrl.trim() && !errors.imageUrl ? values.imageUrl.trim() : null;
@@ -126,15 +146,16 @@ export default function EventForm({ event, onSubmit, onCancel, submitLabel }) {
         <TextareaField {...bind('description')} label="Description" rows={6} maxLength={5000} className="sm:col-span-2" />
       </FormSection>
 
-      <FormSection title="Date and venue" description="Times are in your local time zone.">
-        <TextField {...bind('date')} label="Date and time" type="datetime-local" />
+      <FormSection title="Date and venue" description="Times are in your local time zone. Bookings close when the event starts.">
+        <TextField {...bind('date')} label="Event date" type="date" />
+        <TextField {...bind('time')} label="Start time" type="time" step={60} />
+        <TextField {...bind('venue')} label="Venue" maxLength={120} />
         <TextField {...bind('city')} label="City" maxLength={60} list="event-city-options" autoComplete="off" />
         <datalist id="event-city-options">
           {cities.map((name) => (
             <option key={name} value={name} />
           ))}
         </datalist>
-        <TextField {...bind('venue')} label="Venue" maxLength={120} className="sm:col-span-2" />
         <TextField {...bind('address')} label="Full address" maxLength={250} className="sm:col-span-2" />
       </FormSection>
 

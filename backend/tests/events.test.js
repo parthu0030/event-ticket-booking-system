@@ -383,3 +383,368 @@ describe('POST /api/events/:id/add-seats', () => {
     expect(missing.status).toBe(404);
   });
 });
+
+// ---------------------------------------------------------------------------
+// Admin event management (Prompt 09)
+// ---------------------------------------------------------------------------
+
+const REQUIRED_EVENT_FIELDS = [
+  'code',
+  'name',
+  'description',
+  'category',
+  'organizer',
+  'venue',
+  'address',
+  'city',
+  'date',
+  'priceInPaise',
+  'totalSeats',
+];
+
+const errorFields = (response) => response.body.errors.map((error) => error.field);
+const errorFor = (response, field) => response.body.errors.find((error) => error.field === field)?.message;
+
+// The four admin endpoints, each called against `event` with a valid body.
+const adminCalls = (event) => [
+  ['create', (req) => req.post('/api/events').send(eventInput())],
+  ['update', (req) => req.put(`/api/events/${event.id}`).send({ name: 'Changed by someone' })],
+  ['add seats', (req) => req.post(`/api/events/${event.id}/add-seats`).send({ seats: 50 })],
+  ['delete', (req) => req.delete(`/api/events/${event.id}`)],
+];
+
+async function snapshot() {
+  return prisma.event.findMany({ orderBy: { id: 'asc' } });
+}
+
+describe('admin access to event management', () => {
+  it('lets an admin create, update, add seats to and delete events', async () => {
+    const { token } = await createAdmin();
+    const event = await createEvent({ totalSeats: 100 });
+    const statuses = [];
+
+    for (const [, call] of adminCalls(event)) {
+      const response = await call(request(app)).set(authHeader(token));
+      statuses.push(response.status);
+    }
+
+    expect(statuses).toEqual([201, 200, 200, 200]);
+  });
+
+  it('refuses customers on every admin endpoint and changes nothing', async () => {
+    const { token } = await createUser();
+    const event = await createEvent();
+    const before = await snapshot();
+
+    for (const [label, call] of adminCalls(event)) {
+      const response = await call(request(app)).set(authHeader(token));
+      expect(response.status, label).toBe(403);
+      expect(response.body, label).toEqual({
+        success: false,
+        message: 'You do not have permission to perform this action',
+      });
+    }
+
+    expect(await snapshot()).toEqual(before);
+  });
+
+  it('refuses requests without a session or with an invalid token, and changes nothing', async () => {
+    const event = await createEvent();
+    const before = await snapshot();
+
+    for (const [label, call] of adminCalls(event)) {
+      const anonymous = await call(request(app));
+      const invalid = await call(request(app)).set('Authorization', 'Bearer not-a-real-token');
+      expect(anonymous.status, label).toBe(401);
+      expect(invalid.status, label).toBe(401);
+    }
+
+    expect(await snapshot()).toEqual(before);
+  });
+});
+
+describe('event creation rules', () => {
+  it('lists every missing required field and creates nothing', async () => {
+    const { token } = await createAdmin();
+
+    const response = await request(app).post('/api/events').set(authHeader(token)).send({});
+
+    expect(response.status).toBe(400);
+    expect(response.body.message).toBe('Validation failed');
+    expect(errorFields(response)).toEqual(expect.arrayContaining(REQUIRED_EVENT_FIELDS));
+    expect(await prisma.event.count()).toBe(0);
+  });
+
+  it('rejects a date that is not a real date', async () => {
+    const { token } = await createAdmin();
+
+    for (const date of ['not-a-date', '']) {
+      const response = await request(app).post('/api/events').set(authHeader(token)).send(eventInput({ date }));
+      expect(response.status, date).toBe(400);
+      expect(errorFor(response, 'date'), date).toBe('Enter a valid date and time');
+    }
+    expect(await prisma.event.count()).toBe(0);
+  });
+
+  it('rejects a date in the past', async () => {
+    const { token } = await createAdmin();
+
+    const response = await request(app)
+      .post('/api/events')
+      .set(authHeader(token))
+      .send(eventInput({ date: daysFromNow(-1).toISOString() }));
+
+    expect(response.status).toBe(400);
+    expect(errorFor(response, 'date')).toBe('Event date must be in the future');
+  });
+
+  it('rejects a negative or fractional ticket price', async () => {
+    const { token } = await createAdmin();
+
+    const negative = await request(app).post('/api/events').set(authHeader(token)).send(eventInput({ priceInPaise: -1 }));
+    const fractional = await request(app).post('/api/events').set(authHeader(token)).send(eventInput({ priceInPaise: 10.5 }));
+
+    expect(negative.status).toBe(400);
+    expect(errorFor(negative, 'priceInPaise')).toBe('Price cannot be negative');
+    expect(fractional.status).toBe(400);
+    expect(errorFor(fractional, 'priceInPaise')).toBe('Price must be a whole number of paise');
+    expect(await prisma.event.count()).toBe(0);
+  });
+
+  it('accepts a free event', async () => {
+    const { token } = await createAdmin();
+
+    const response = await request(app).post('/api/events').set(authHeader(token)).send(eventInput({ priceInPaise: 0 }));
+
+    expect(response.status).toBe(201);
+    expect(response.body.data.priceInPaise).toBe(0);
+  });
+
+  it('rejects a seat count that is not a whole number above zero', async () => {
+    const { token } = await createAdmin();
+
+    for (const totalSeats of [0, -10, 12.5, '100', null]) {
+      const response = await request(app)
+        .post('/api/events')
+        .set(authHeader(token))
+        .send(eventInput({ totalSeats }));
+      expect(response.status, String(totalSeats)).toBe(400);
+      expect(errorFields(response), String(totalSeats)).toContain('totalSeats');
+    }
+    expect(await prisma.event.count()).toBe(0);
+  });
+
+  it('treats event codes as unique whatever their case, and keeps the first event', async () => {
+    const { token } = await createAdmin();
+    await request(app).post('/api/events').set(authHeader(token)).send(eventInput({ code: 'NEON-2027', name: 'First' }));
+
+    const duplicate = await request(app)
+      .post('/api/events')
+      .set(authHeader(token))
+      .send(eventInput({ code: 'neon-2027', name: 'Second' }));
+
+    expect(duplicate.status).toBe(409);
+    expect(duplicate.body).toEqual({ success: false, message: 'An event with this code already exists' });
+    const stored = await prisma.event.findMany();
+    expect(stored.map((event) => event.name)).toEqual(['First']);
+  });
+});
+
+describe('event update rules', () => {
+  it('keeps every field that is not sent', async () => {
+    const { token } = await createAdmin();
+    const event = await createEvent();
+
+    const response = await request(app)
+      .put(`/api/events/${event.id}`)
+      .set(authHeader(token))
+      .send({ venue: 'The New Hall' });
+
+    expect(response.status).toBe(200);
+    const stored = await prisma.event.findUnique({ where: { id: event.id } });
+    const { updatedAt: _before, ...original } = event;
+    const { updatedAt: _after, ...updated } = stored;
+    expect(updated).toEqual({ ...original, venue: 'The New Hall' });
+  });
+
+  it('rejects invalid values and changes nothing', async () => {
+    const { token } = await createAdmin();
+    const event = await createEvent();
+    const invalidBodies = [
+      {},
+      { name: '' },
+      { description: '   ' },
+      { priceInPaise: -1 },
+      { date: daysFromNow(-1).toISOString() },
+      { date: 'not-a-date' },
+      { category: 'Opera' },
+      { imageUrl: 'ftp://example.com/photo.jpg' },
+      { code: 'x' },
+    ];
+
+    for (const body of invalidBodies) {
+      const response = await request(app).put(`/api/events/${event.id}`).set(authHeader(token)).send(body);
+      expect(response.status, JSON.stringify(body)).toBe(400);
+    }
+
+    expect(await prisma.event.findUnique({ where: { id: event.id } })).toEqual(event);
+  });
+
+  it("accepts the event's own code, in any case", async () => {
+    const { token } = await createAdmin();
+    const event = await createEvent({ code: 'OWN-CODE-1' });
+
+    const response = await request(app)
+      .put(`/api/events/${event.id}`)
+      .set(authHeader(token))
+      .send({ code: 'own-code-1', name: 'Same Code, New Name' });
+
+    expect(response.status).toBe(200);
+    expect(response.body.data).toMatchObject({ code: 'OWN-CODE-1', name: 'Same Code, New Name' });
+  });
+
+  it("refuses another event's code and leaves both events unchanged", async () => {
+    const { token } = await createAdmin();
+    const taken = await createEvent({ code: 'TAKEN-2' });
+    const event = await createEvent();
+
+    const response = await request(app)
+      .put(`/api/events/${event.id}`)
+      .set(authHeader(token))
+      .send({ code: 'TAKEN-2', name: 'Should Not Save' });
+
+    expect(response.status).toBe(409);
+    expect(response.body.message).toBe('An event with this code already exists');
+    expect(await prisma.event.findUnique({ where: { id: event.id } })).toEqual(event);
+    expect(await prisma.event.findUnique({ where: { id: taken.id } })).toEqual(taken);
+  });
+});
+
+describe('event deletion rules', () => {
+  it('responds 404 for an unknown event', async () => {
+    const { token } = await createAdmin();
+
+    const response = await request(app).delete('/api/events/does-not-exist').set(authHeader(token));
+
+    expect(response.status).toBe(404);
+    expect(response.body).toEqual({ success: false, message: 'Event not found' });
+  });
+
+  it('keeps an event whose bookings are all cancelled, so their history survives', async () => {
+    const { token } = await createAdmin();
+    const { user } = await createUser();
+    const event = await createEvent();
+    const booking = await prisma.booking.create({
+      data: {
+        userId: user.id,
+        eventId: event.id,
+        quantity: 2,
+        unitPriceInPaise: event.priceInPaise,
+        totalPriceInPaise: event.priceInPaise * 2,
+        status: 'CANCELLED',
+        cancelledAt: new Date(),
+      },
+    });
+
+    const response = await request(app).delete(`/api/events/${event.id}`).set(authHeader(token));
+
+    expect(response.status).toBe(409);
+    expect(response.body.message).toBe('This event has bookings and cannot be deleted');
+    expect(await prisma.event.findUnique({ where: { id: event.id } })).not.toBeNull();
+    expect(await prisma.booking.findUnique({ where: { id: booking.id } })).toEqual(booking);
+  });
+});
+
+describe('seat management rules', () => {
+  async function addSeats(token, eventId, body) {
+    return request(app).post(`/api/events/${eventId}/add-seats`).set(authHeader(token)).send(body);
+  }
+
+  it('adds 50 seats to the capacity and to the seats available, keeping booked seats booked', async () => {
+    const { token } = await createAdmin();
+    const event = await createEvent({ totalSeats: 100, availableSeats: 60 });
+
+    const response = await addSeats(token, event.id, { seats: 50 });
+
+    expect(response.status).toBe(200);
+    expect(response.body.message).toBe('Seats added');
+    expect(response.body.data).toMatchObject({ totalSeats: 150, availableSeats: 110 });
+    expect(await prisma.event.findUnique({ where: { id: event.id } })).toMatchObject({
+      totalSeats: 150,
+      availableSeats: 110,
+    });
+  });
+
+  it('rejects adding zero seats', async () => {
+    const { token } = await createAdmin();
+    const event = await createEvent({ totalSeats: 100 });
+
+    const response = await addSeats(token, event.id, { seats: 0 });
+
+    expect(response.status).toBe(400);
+    expect(errorFor(response, 'seats')).toBe('Add at least 1 seat');
+  });
+
+  it('rejects adding a negative number of seats', async () => {
+    const { token } = await createAdmin();
+    const event = await createEvent({ totalSeats: 100 });
+
+    const response = await addSeats(token, event.id, { seats: -5 });
+
+    expect(response.status).toBe(400);
+    expect(errorFor(response, 'seats')).toBe('Add at least 1 seat');
+  });
+
+  it('rejects adding a fractional number of seats', async () => {
+    const { token } = await createAdmin();
+    const event = await createEvent({ totalSeats: 100 });
+
+    const response = await addSeats(token, event.id, { seats: 2.5 });
+
+    expect(response.status).toBe(400);
+    expect(errorFor(response, 'seats')).toBe('Seats must be a whole number');
+  });
+
+  it('rejects a missing or non-numeric seat count', async () => {
+    const { token } = await createAdmin();
+    const event = await createEvent({ totalSeats: 100 });
+
+    for (const body of [{}, { seats: '50' }, { seats: null }]) {
+      const response = await addSeats(token, event.id, body);
+      expect(response.status, JSON.stringify(body)).toBe(400);
+    }
+  });
+
+  it('leaves the seat counts unchanged after every rejected request', async () => {
+    const { token } = await createAdmin();
+    const event = await createEvent({ totalSeats: 100, availableSeats: 70 });
+
+    for (const seats of [0, -5, 2.5, '50', undefined]) {
+      await addSeats(token, event.id, { seats });
+    }
+
+    expect(await prisma.event.findUnique({ where: { id: event.id } })).toEqual(event);
+  });
+
+  it('responds 404 when adding seats to an unknown event', async () => {
+    const { token } = await createAdmin();
+
+    const response = await addSeats(token, 'does-not-exist', { seats: 50 });
+
+    expect(response.status).toBe(404);
+    expect(response.body.message).toBe('Event not found');
+  });
+
+  it('refuses to raise capacity above the 100,000-seat limit that creation enforces', async () => {
+    const { token } = await createAdmin();
+    const event = await createEvent({ totalSeats: 99_990, availableSeats: 99_000 });
+
+    const tooMany = await addSeats(token, event.id, { seats: 11 });
+    const upToTheLimit = await addSeats(token, event.id, { seats: 10 });
+
+    expect(tooMany.status).toBe(400);
+    expect(tooMany.body.message).toBe('Total seats cannot exceed 100000 (this event has 99990)');
+    expect(upToTheLimit.status).toBe(200);
+    expect(upToTheLimit.body.data).toMatchObject({ totalSeats: 100_000, availableSeats: 99_010 });
+  });
+});

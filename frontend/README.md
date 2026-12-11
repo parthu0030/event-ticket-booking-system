@@ -49,8 +49,8 @@ Vite exposes `VITE_*` variables to the browser, so never put secrets in this fil
 | `/login`, `/register` | Sign in, create an account | Signed-out only |
 | `/my-bookings` | My bookings: filters, sorting, details and cancellation, kept in the URL (`?filter=&sort=`). See [My bookings](#my-bookings). The old `/bookings` address redirects here | Signed in |
 | `/profile` | Account details and shortcuts | Signed in |
-| `/admin` | Dashboard: live statistics, next events, low availability | Admin |
-| `/admin/events` | Manage events: search, status filter, edit, add seats, delete | Admin |
+| `/admin` | Overview: event figures, tickets booked, next events, low availability. See [Admin dashboard](#admin-dashboard) | Admin |
+| `/admin/events` | Manage events: search, category, date and status filters, sorting and pages, kept in the URL (`?q=&category=&from=&to=&status=&sort=&page=`); view, edit, add seats, delete | Admin |
 | `/admin/events/new` | Create event | Admin |
 | `/admin/events/:eventId/edit` | Edit event | Admin |
 | `/about`, `/contact`, `/terms`, `/privacy` | Information pages | Public |
@@ -59,7 +59,7 @@ Vite exposes `VITE_*` variables to the browser, so never put secrets in this fil
 Route guards (`src/components/routing`):
 
 - `ProtectedRoute` sends signed-out visitors to `/login` and returns them to the page they wanted afterwards.
-- `AdminRoute` shows a "no access" page to signed-in customers (the `USER` role). The API enforces the same rule independently with 403 responses, so hiding the admin links is not what protects them.
+- `AdminRoute` sends signed-out visitors to `/login` (and back afterwards) and shows a "no access" page, inside the normal site layout, to signed-in customers (the `USER` role). The API enforces the same rule independently with 401 and 403 responses and reads the role from the database, so hiding the admin links is not what protects them.
 - `GuestRoute` sends signed-in users away from the login and register pages. It is also the one place that moves a user on after logging in or registering, using `utils/authRedirect.js`: back to the page they came from (only paths inside the app are accepted), with that page's state, or home.
 
 ## Authentication
@@ -171,6 +171,17 @@ The counts on the filter chips are counted from the same response. Sorting: newe
 - **Cancelling** (`CancelBookingDialog`) needs a confirmation that explains the seats go back on sale and the booking stays in the history. Focus starts on "Keep booking". A ref blocks a second request while one is in flight, and Escape cannot close the dialog mid-request. Only the API's 200 response updates the booking and shows the success toast, which reports the restored availability from that response ("300 of 300 seats are now available"). If the API refuses (already cancelled, event started, not found), the dialog shows its message with only a Close button and the list reloads. Network or server errors keep a "Try again" button. After a successful cancellation, focus moves to that booking's "View details" button, or to the results line if the filter no longer shows it.
 - **States:** skeleton while loading, an error with "Try again" if the first load fails, a "couldn't refresh" alert that keeps the list if a later load fails, an empty state for no bookings, and one per filter with "Show all bookings".
 
+## Admin dashboard
+
+The admin pages use `AdminLayout`, a separate shell from the public site: a header with the Gather Admin mark, the admin's name and email and the account menu, and a sidebar (`AdminNav`) with Overview, Manage events, Create event, Back to website and Log out. Below 1024 px the sidebar becomes a drawer opened from the menu button. There is no Bookings item, because the API has no admin bookings endpoint.
+
+- **Overview** (`pages/admin/AdminDashboardPage.jsx`) loads `GET /events?includePast=true` once and computes its figures with `summarizeEvents` in `utils/adminEvents.js`: total, upcoming and past events, seats available (upcoming events only, since past ones can't be booked) and tickets booked. Tickets booked is exact: `availableSeats` starts equal to `totalSeats`, only bookings and cancellations change the difference, and adding seats raises both. The number of bookings cannot be derived from events, so its card says it is not available instead of showing an estimate.
+- **Manage events** (`pages/admin/ManageEventsPage.jsx`) filters, counts, sorts and pages that one response in the browser (10 per page). The state lives in the URL, so a filtered view survives a reload and "Edit" returns to it. Search matches the name or code; the date range covers whole local days; the status chips count the events that match the other filters. From 768 px the events are a table whose actions column stays pinned on the right; below that they are cards with labelled buttons.
+- **Create and edit** share `EventForm`. The date and start time are separate fields, combined into one local date-time for the API. Validation in `eventFormModel.js` mirrors the API's rules, and the API re-checks everything. Editing sends only the fields that changed, and an unchanged past start is allowed so older events can still be corrected. A 409 from the API (code already used) is shown on the code field. After creating, the list opens filtered to the new event's code.
+- **Add seats** (`AddSeatsDialog`) accepts a whole number of at least 1 that keeps the total within 100,000 (`validateSeatsToAdd`), previews the result, and reports the new availability in a toast.
+- **Delete** (`DeleteEventDialog`) shows the event's name, code, date and venue and starts with focus on "Keep event". If tickets are booked (seen in the seat counts) it explains that the event can't be deleted and offers only Close. An event whose bookings were all cancelled looks unbooked here, so the API's 409 answer switches the dialog to the same explanation.
+- Both dialogs ignore Escape and backdrop clicks while a request is running, and a ref blocks a second request before the button is disabled.
+
 ## Project structure
 
 ```
@@ -186,14 +197,14 @@ frontend/
 │   │   ├── events/             EventCard, EventGrid, EventRail, FeaturedCarousel, CategoryTiles, CityTiles, QuickFilters, EventFilters (filter panel),
 │   │   │                       BookingPanel, MobileBookingBar, QuantitySelector, AvailabilityMeter, BookingConfirmationDialog
 │   │   ├── bookings/           BookingCard, BookingDetailsDialog, CancelBookingDialog, BookingStatusBadge
-│   │   ├── admin/              EventForm (+ eventFormModel.js), EventsTable, StatCard, AddSeatsDialog, DeleteEventDialog
+│   │   ├── admin/              AdminNav, EventForm (+ eventFormModel.js), EventsTable (table and phone cards), StatCard, AddSeatsDialog, DeleteEventDialog
 │   │   └── routing/            ProtectedRoute, AdminRoute, GuestRoute
 │   ├── context/                AuthProvider, CityProvider, ToastProvider
-│   ├── hooks/                  useAuth, useCity, useToast, useAsync, useDocumentTitle
+│   ├── hooks/                  useAuth, useCity, useToast, useAsync, useDocumentTitle, useLogout
 │   ├── layouts/                MainLayout, AuthLayout, AdminLayout
 │   ├── pages/                  Route-level pages (admin pages in pages/admin)
 │   ├── services/               API access (see above)
-│   ├── utils/                  Formatting (₹ from paise, dates), categories, date and price ranges, event status helpers, post-login redirect, My bookings filters
+│   ├── utils/                  Formatting (₹ from paise, dates), categories, date and price ranges, event status helpers, post-login redirect, My bookings filters, admin events list (adminEvents.js)
 │   ├── App.jsx                 Route definitions
 │   ├── main.jsx                Entry point and providers
 │   └── index.css               Tailwind import and design tokens
@@ -233,7 +244,7 @@ Tokens are defined once in `src/index.css` with Tailwind 4's `@theme`. Design ru
 
 Accessibility and responsiveness:
 
-- Pages work from 375 px wide upwards with no horizontal scrolling, and the homepage, header, search and city picker were also checked at 360 px. The admin table scrolls inside its own card on small screens.
+- Pages work from 375 px wide upwards with no horizontal scrolling, and the homepage, header, search and city picker were also checked at 360 px. The admin events table shows as cards below 768 px.
 - Small controls (carousel dots, "View all" links) have enlarged tap areas.
 - There is a skip link, visible focus rings and labelled form fields.
 - Dialogs use the native `<dialog>` element.

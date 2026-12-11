@@ -1,6 +1,7 @@
 import { prisma } from '../config/database.js';
 import { ApiError } from '../utils/ApiError.js';
 import { isForeignKeyError, isUniqueConstraintError } from '../utils/prismaErrors.js';
+import { MAX_SEATS } from '../validators/event.validator.js';
 
 const upcoming = () => ({ date: { gte: new Date() } });
 
@@ -96,11 +97,21 @@ export async function deleteEvent(id) {
 export async function addSeats(id, seats) {
   await getEventById(id);
 
-  return prisma.event.update({
-    where: { id },
+  // Both counts grow together, and only while the capacity stays within the limit that
+  // creation enforces. The check is part of the update, so two admins adding seats at
+  // the same moment cannot push it past the limit either.
+  const { count } = await prisma.event.updateMany({
+    where: { id, totalSeats: { lte: MAX_SEATS - seats } },
     data: {
       totalSeats: { increment: seats },
       availableSeats: { increment: seats },
     },
   });
+
+  // Nothing changed: the event is over the limit, or was deleted in the meantime (404).
+  const event = await getEventById(id);
+  if (count === 0) {
+    throw new ApiError(400, `Total seats cannot exceed ${MAX_SEATS} (this event has ${event.totalSeats})`);
+  }
+  return event;
 }

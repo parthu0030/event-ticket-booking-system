@@ -438,11 +438,11 @@ Deletes an event that has **no bookings** (confirmed or cancelled). Events with 
 
 ### `POST /api/events/:id/add-seats`
 
-Adds seats to both `totalSeats` and `availableSeats`.
+Adds seats to both `totalSeats` and `availableSeats`. The new total may not exceed 100,000, the same limit as `totalSeats` on create. The check and the increment are one conditional update (`totalSeats <= 100000 − seats`), so two concurrent requests cannot push an event past the limit.
 
 | Field | Type | Rules |
 | --- | --- | --- |
-| `seats` | integer | Required, 1–100,000 |
+| `seats` | integer | Required, 1–100,000 (a JSON number; `"50"`, `2.5`, `0` and negative values are rejected) |
 
 Request:
 
@@ -454,7 +454,8 @@ Request:
 
 | Status | `message` |
 | --- | --- |
-| 400 | `Validation failed`, for example `Add at least 1 seat` |
+| 400 | `Validation failed`, for example `Add at least 1 seat` or `Seats must be a whole number` |
+| 400 | `Total seats cannot exceed 100000 (this event has 99990)` when the addition would pass the limit (the exact body is asserted in `tests/events.test.js`) |
 | 404 | `Event not found` |
 
 ## Bookings

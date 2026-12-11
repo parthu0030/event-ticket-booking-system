@@ -12,7 +12,7 @@ Gather is a full-stack event ticket booking system built for the Incubyte techni
 | Database schema and migrations (`User`, `Event`, `Booking`) | Done |
 | Authentication: register, login, JWT, `USER`/`ADMIN` roles | Done (tested) |
 | Events: listing, search and filters, cities, event details | Done (tested) |
-| Admin: create, edit, delete, add seats | Done (tested) |
+| Admin dashboard: overview, manage events, create, edit, delete, add seats | Done (tested) |
 | Booking and cancellation in database transactions | Done (tested, including concurrent requests) |
 | Frontend: all pages connected to the API | Done (verified manually) |
 
@@ -51,9 +51,11 @@ Gather is a full-stack event ticket booking system built for the Incubyte techni
 
 **Administrators**
 
-- Dashboard with upcoming events, tickets booked, remaining capacity, and lists of the next and low-availability events.
-- Create and edit events, with field-level validation that mirrors the API.
-- Add seats to an event. Delete an event with a confirmation step. Events that have bookings cannot be deleted, so booking history is preserved.
+- A separate admin area at `/admin` with its own sidebar (a drawer on phones): Overview, Manage events, Create event, Back to website and Log out.
+- Overview figures read from the event records: total, upcoming and past events, seats available and tickets booked. The API has no admin bookings endpoint, so the number of bookings is shown as not available rather than estimated.
+- Manage events: a table (cards on phones) with image, name, code, category, date, venue, price, seats available and status, plus search by name or code, category and date filters, status chips, sorting and paging, all kept in the URL.
+- Create and edit events, with a separate date and start time and field-level validation that mirrors the API. Editing sends only the fields that changed; a code already in use is reported on the code field.
+- Add seats (whole numbers, total capacity up to 100,000). Delete an event after a confirmation that shows its details. Events that have bookings, even cancelled ones, cannot be deleted, so booking history is preserved.
 
 Public registration always creates a `USER`, Gather's customer role. Administrators are created from the command line (see [Create an admin account](#3-create-an-admin-account)). Admin pages are hidden from customers, and every admin endpoint also checks the role on the server.
 
@@ -226,7 +228,7 @@ There are no gradients or glass effects. Elements that would need data Gather do
 - **No login rate limiting.** Repeated failed logins are not throttled. A production deployment should add rate limiting or lockout in front of `POST /api/auth/login`.
 - **No password reset or email verification.** There is no email service, so neither is offered.
 - **Tokens in response bodies.** Register and login also return the token in the JSON body for API clients (curl, Postman). The web app ignores it and relies on the cookie.
-- **Admin events table on small screens.** It scrolls horizontally inside its card on phones.
+- **No admin view of bookings.** The API has no admin bookings endpoint, so the admin overview shows tickets booked (exact, from seat counts) but not the number of bookings, and there is no bookings page for admins.
 - **Social links.** The footer's social links are hidden until real URLs are added in `frontend/src/utils/siteConfig.js`.
 - **No server-side paging or sorting.** The search API returns every matching upcoming event, and the Explore page sorts and pages them in the browser. That is fine for the current catalogue. A large catalogue would need `limit`/`offset` and a sort parameter on the API.
 

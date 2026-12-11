@@ -20,12 +20,12 @@ cd backend
 npm test          # API: Vitest + Supertest
 
 cd frontend
-npm test          # Explore and My bookings logic, cancellation rule, post-login redirect: Node's built-in test runner
+npm test          # Explore, My bookings and admin logic, cancellation rule, post-login redirect: Node's built-in test runner
 ```
 
 ## Summary
 
-Latest full run: **8 test files, 116 tests, 116 passed, 0 failed, 0 skipped** (2026-12-11, 6.83 s).
+Latest full run: **8 test files, 140 tests, 140 passed, 0 failed, 0 skipped** (2026-12-11, 6.73 s).
 
 | Test file | Feature | Tests | Passed | Failed |
 | --- | --- | --- | --- | --- |
@@ -35,11 +35,11 @@ Latest full run: **8 test files, 116 tests, 116 passed, 0 failed, 0 skipped** (2
 | `tests/authorization.test.js` | Token validation, customer vs admin access, token claims | 12 | 12 | 0 |
 | `tests/session.test.js` | Session cookie, logout, cross-site request protection, CORS credentials | 18 | 18 | 0 |
 | `tests/sessionCookie.test.js` | Cookie options and cookie parsing | 7 | 7 | 0 |
-| `tests/events.test.js` | Event listing, search, cities, admin CRUD, add seats | 28 | 28 | 0 |
+| `tests/events.test.js` | Event listing, search, cities, admin access, create, update, delete and add-seats rules | 52 | 52 | 0 |
 | `tests/bookings.test.js` | Booking, booking history, ownership, cancellation, seat restoration, rollback | 25 | 25 | 0 |
-| **Total** | | **116** | **116** | **0** |
+| **Total** | | **140** | **140** | **0** |
 
-Frontend: **4 test files, 54 tests, 54 passed, 0 failed** (Node's built-in test runner): `frontend/src/utils/exploreFilters.test.js` (26, the Explore page's filter and sort logic), `frontend/src/utils/authRedirect.test.js` (8, where to go after logging in), `frontend/src/utils/bookingFilters.test.js` (17, My bookings filters, counts and sorting) and `frontend/src/components/bookings/bookingRules.test.js` (3, when the Cancel button shows). The rest of the frontend was checked with Oxlint, a production build and manual checks in a browser against the running API. Those results are in [Phase 4](#phase-4-frontend-verification), [Phase 5](#phase-5-homepage-and-event-discovery-verification), [Phase 6](#phase-6-explore-events-page), [Phase 7](#phase-7-authentication-and-sessions) and [Phase 8](#phase-8-booking-management).
+Frontend: **6 test files, 92 tests, 92 passed, 0 failed** (Node's built-in test runner): `frontend/src/utils/exploreFilters.test.js` (26, the Explore page's filter and sort logic), `frontend/src/utils/authRedirect.test.js` (8, where to go after logging in), `frontend/src/utils/bookingFilters.test.js` (17, My bookings filters, counts and sorting), `frontend/src/components/bookings/bookingRules.test.js` (3, when the Cancel button shows), `frontend/src/utils/adminEvents.test.js` (21, the admin events list and overview figures) and `frontend/src/components/admin/eventFormModel.test.js` (17, the admin event form and add-seats validation). The rest of the frontend was checked with Oxlint, a production build and manual checks in a browser against the running API. Those results are in [Phase 4](#phase-4-frontend-verification), [Phase 5](#phase-5-homepage-and-event-discovery-verification), [Phase 6](#phase-6-explore-events-page), [Phase 7](#phase-7-authentication-and-sessions), [Phase 8](#phase-8-booking-management) and [Phase 9](#phase-9-admin-dashboard-and-event-management).
 
 ### Red-green history
 
@@ -65,6 +65,12 @@ Each backend feature followed Red-Green-Refactor. The failing tests were written
 | Booking management green | 116 passed |
 | My bookings logic red (frontend) | 1 file could not load its module, 1 failed, 36 passed |
 | My bookings logic green (frontend) | 54 passed (whole frontend suite) |
+| Admin event rules red | 1 failed, 139 passed (events file) |
+| Admin event rules green | 140 passed |
+| Admin list and form logic red (frontend) | 1 file could not load its module, 1 missing export, 54 passed; then 10 failed, 6 passed (form model file) |
+| Admin list and form logic green (frontend) | 91 passed (whole frontend suite) |
+| Empty event code message red (frontend) | 1 failed, 16 passed (form model file) |
+| Empty event code message green (frontend) | 92 passed (whole frontend suite) |
 
 ## Phase 1: API foundation (TDD record)
 
@@ -532,3 +538,76 @@ Not exercised in the browser: a double click on **Yes, cancel booking**, and **E
 ### Clean-up after the checks
 
 Every test booking was cancelled before clean-up, so all seats had been restored. The two test accounts and their 4 cancelled bookings were then deleted. The development database matches the snapshot taken before the checks: 1 user (the admin), 0 bookings, and the same `availableSeats` for all 19 events (Neon Tides 300 of 300).
+
+## Phase 9: admin dashboard and event management
+
+Checked on 2026-12-11. The admin area now has its own layout at `/admin` (sidebar on desktop, a drawer on phones), an overview with figures read from the API, a Manage events table with search, filters, sorting and paging kept in the URL, and reworked create, edit, delete and add-seats flows. Access is still decided by the API: every admin endpoint runs `authenticate` then `authorize('ADMIN')`, which reads the role from the database, not from the request.
+
+### Backend (TDD record)
+
+1. **Tests first.** 24 new tests in `tests/events.test.js`, in the suites "admin access to event management", "event creation rules", "event update rules", "event deletion rules" and "seat management rules". Nothing in `src/` had changed.
+2. **Red.** `Test Files 1 failed | 7 passed (8)`, `Tests 1 failed | 139 passed (140)`. The failure was "refuses to raise capacity above the 100,000-seat limit that creation enforces": `expected 200 to be 400`. Adding 11 seats to an event with 99,990 succeeded, so add-seats could grow an event past the limit that creation enforces.
+3. **Green.** `src/validators/event.validator.js` exports `MAX_SEATS`. `addSeats` in `src/services/event.service.js` now increments with one conditional `updateMany` (`totalSeats <= MAX_SEATS − seats`) and answers `400 Total seats cannot exceed 100000 (this event has 99990)` when no row matched. Result: `Test Files 8 passed (8)`, `Tests 140 passed (140)`.
+
+**Tests that passed before any change.** 23 of the 24 new tests describe behaviour that already existed, so they passed in the red run. They are kept as coverage for this phase's requirements, not counted as red-green evidence:
+
+| Area | Tests |
+| --- | --- |
+| Admin access | An admin can create (201), update, add seats and delete (200). A customer gets **403** "You do not have permission to perform this action" on all four, and the database is unchanged. No token, or `Bearer not-a-real-token`, gets **401** on all four |
+| Creation | `{}` lists all 11 required fields; `not-a-date` and `""` give "Enter a valid date and time"; a past date gives "Event date must be in the future"; −1 gives "Price cannot be negative" and 10.5 paise "Price must be a whole number of paise"; a free event (price 0) is accepted; seats 0, −10, 12.5, `"100"` and `null` are rejected; a duplicate code in any letter case gives **409** "An event with this code already exists" and keeps the first event |
+| Updates | Fields that are not sent keep their values; an empty body, an empty name, a blank description, a negative price, a past or invalid date, an unknown category, an `ftp:` image URL and a too-short code are each rejected with nothing changed; the event's own code in another case is accepted; another event's code gives **409** with both events unchanged |
+| Deletion | Unknown event **404** "Event not found"; an event whose only booking is cancelled gives **409** "This event has bookings and cannot be deleted", and the event and booking are both kept |
+| Seats | +50 on 100/60 gives 150/110; 0 and −5 give "Add at least 1 seat", 2.5 "Seats must be a whole number", and `{}`, `"50"` and `null` are rejected, each leaving the event unchanged; unknown event 404; +10 on 99,990 reaches exactly 100,000 |
+
+### Frontend (TDD record)
+
+The list logic is in `frontend/src/utils/adminEvents.js`: reading the URL state, the status of each event, search by name or code, category and date filters, status counts, sorting, paging and the overview figures. The form rules are in `frontend/src/components/admin/eventFormModel.js`: separate date and start-time fields, validation, the request body, the changed fields for an edit, and `validateSeatsToAdd`.
+
+1. **Tests first.** `utils/adminEvents.test.js` (21 tests) and 10 new or changed tests in `components/admin/eventFormModel.test.js`.
+2. **Red.** `tests 56, pass 54, fail 2`: `adminEvents.test.js` could not load its module (`ERR_MODULE_NOT_FOUND`), and the form model file failed on the missing `validateSeatsToAdd` export. With a stub for that export, the form model file alone gave `tests 16, pass 6, fail 10`. The 10 failures covered splitting the saved date into date and time, the list of required fields, invalid dates and times, the start being in the future, the seat messages, the request body, sending the combined date when only the time changes, and the three add-seats checks. The 6 that passed describe existing behaviour (a complete event, an unchanged past start when editing, price rules, changed fields only, server field names).
+3. **Green.** `tests 91, pass 91, fail 0` (whole frontend suite).
+4. **One more red-green cycle.** The browser check showed an empty event code reporting the format rule instead of saying it was missing. A new assertion (`Event code is required`) failed (`tests 17, pass 16, fail 1`), then passed after the change: **92 passed, 0 failed**. A second new test, that a given but invalid code still explains the format, passed from the start and is kept as coverage.
+
+### Build and static checks
+
+| Check | Result |
+| --- | --- |
+| Backend `npm test` | 140/140 passed (6.73 s) |
+| `npm run lint` (Oxlint) | Exit code 0, no warnings or errors |
+| `npm test` (frontend) | 92/92 passed |
+| `npm run build` | Exit code 0. JS 496.41 kB (151.78 kB gzip), CSS 46.90 kB (9.20 kB gzip) |
+
+### Flows checked in the browser
+
+Checked against the running API and the development database. A throwaway admin (`admin-check@example.com`) was created with the project's own `npm run db:create-admin`, and a throwaway customer (`customer-check@example.com`) registered through the page. Before the checks the database held 1 user, 19 events and 0 bookings.
+
+| Flow | Result |
+| --- | --- |
+| Signed out | `/admin` redirected to `/login` |
+| Admin login | Landed on `/admin` with "Welcome back, Admin". Header: Gather Admin, name, "Administrator · email", account menu. Sidebar: Overview, Manage events, Create event, Back to website, Log out |
+| Overview | 19 total, 18 upcoming, 1 past, 6,879 seats available, 0 tickets booked, and a "Confirmed bookings: Not available" card explaining that the API has no admin bookings endpoint. A query on the development database gave the same four numbers |
+| Manage events (1280 px) | All ten columns (image, name, code, category, date, venue, price, seats available, status, actions) fit without scrolling; "Showing 1–10 of 19 events" |
+| Create: validation | Submitting the empty form listed 12 errors and moved focus to Event name. A past date, a price of −5 and 12.5 seats gave "The event must start in the future", "Price cannot be negative" and "Total seats must be a whole number of at least 1" |
+| Create | "Admin Check Workshop" (Workshops, 20 Jan 2027 6:30 PM, ₹250, 100 seats) was created; the code was suggested from the name. The page moved to `/admin/events?q=ADMIN-CHECK-WORKSHOP` showing the new row, with the toast "Event created" |
+| Public site | **View** opened `/events/:id`, showing the new event and its date |
+| Duplicate code | Changing the code to `demo-open-mic` (an existing event's code, in lower case) on edit, and on a new event: the API answered **409**, "An event with this code already exists" appeared under the code field, and focus moved there |
+| Edit | The form opened prefilled (date 2027-01-20, time 18:30). Name, time (19:00) and price (₹300) were changed; only changed fields were sent (`PUT` 200). The page returned to the filtered list it came from, showing the new values. The database kept the description, venue and city unchanged |
+| Add seats | 2.5 gave "Seats must be a whole number" and 0 "Add at least 1 seat", both without a request. 50 showed "After this: 150 available of 150 seats"; after adding, the row showed **150 of 150 left** and the toast "50 seats added … now has 150 of 150 seats available". Focus returned to the row's Add seats button |
+| Delete | The dialog showed the event's name, code, date and venue, explained that deletion can't be undone, and focused **Keep event**, which kept the event. A second test event was deleted: the row disappeared, the count went from 22 to 21, and a toast named it |
+| Customer | `/admin` and `/admin/events/new` showed "You don’t have access to this page"; the nav had no Admin link. From the customer's session, `POST /events`, `PUT /events/:id`, `POST /events/:id/add-seats` and `DELETE /events/:id` (empty bodies) each returned **403** |
+| Delete with bookings | The customer booked 1 ticket on one test event and booked then cancelled 1 ticket on another. As admin: the first showed "This event can’t be deleted" with "1 ticket has been booked…" and only **Close**. The second (no tickets currently booked) asked for confirmation; **Delete event** got **409** "This event has bookings and cannot be deleted", and the dialog switched to the same refused state with focus on **Close** |
+| Search, filters, paging | Search "admin-check" matched by code; category Workshops; sort Highest price (₹3,499 first); from/to 20 Jan 2027 matched the 7 PM event on that day; **Next** went to `?page=2`, "Showing 11–20 of 21 events", with focus on that line |
+| Phone (375 px) | No horizontal overflow (document width 375 px). Filters two per row, events as cards with View, Edit, Add seats and Delete buttons. The menu button opened a drawer with the same links; choosing Overview navigated and closed it. The overview shows the event figures two per row. Log out in the drawer went home with "You’re logged out" |
+
+These checks led to these changes, each re-checked in the browser:
+
+- The table's images collapsed to a sliver: the CSS reset's `max-width: 100%` lets a table squeeze images. They now have `max-w-none`.
+- At 1280 px the table scrolled sideways and hid price, seats and status behind the pinned actions. Tighter cells and a narrower sidebar made all ten columns fit.
+- Two URL updates within one render overwrote each other (for example, picking a category within 250 ms of typing a search). Each update now starts from the address bar, and typing then picking a category immediately kept both (`?category=Music&q=jazz`).
+- "Please fix the highlighted fields" stayed after the fields were fixed. It now clears when a field changes.
+- An empty event code reported the format rule. It now says "Event code is required" (test first, above).
+- The Refresh button stretched full width on phones, sort labels were cut off, and the phone filters took a whole screen. These were layout fixes.
+
+### Clean-up after the checks
+
+The 2 test bookings, the 2 remaining test events and the 2 test accounts were deleted. The development database matches the snapshot taken before the checks: 1 user (the original admin), 0 bookings, and the same 19 events with identical `totalSeats`, `availableSeats` and `updatedAt`.
