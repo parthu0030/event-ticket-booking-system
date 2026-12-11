@@ -12,7 +12,7 @@ const VARIANTS = {
 const RADII = { lg: 'rounded-lg', xl: 'rounded-xl', full: 'rounded-full' };
 
 const SIZES = {
-  sm: 'h-9 px-3.5 text-sm',
+  sm: 'h-10 px-3.5 text-sm sm:h-9',
   md: 'h-11 px-5 text-sm',
   lg: 'h-12 px-6 text-base',
   xl: 'h-13 px-8 text-base',

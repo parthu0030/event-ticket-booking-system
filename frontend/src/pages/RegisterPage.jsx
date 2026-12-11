@@ -5,7 +5,7 @@ import Button from '../components/ui/Button.jsx';
 import PasswordField from '../components/ui/PasswordField.jsx';
 import TextField from '../components/ui/TextField.jsx';
 import useAuth from '../hooks/useAuth.js';
-import useDocumentTitle from '../hooks/useDocumentTitle.js';
+import usePageMeta from '../hooks/usePageMeta.js';
 import useToast from '../hooks/useToast.js';
 import { readResumeBooking } from '../utils/authRedirect.js';
 import { getErrorMessage, getFieldErrors } from '../utils/errors.js';
@@ -23,7 +23,7 @@ const focusField = (field) => document.getElementById(FIELD_IDS[field])?.focus()
 // Public sign-up always creates a customer account (the USER role). There is no role field:
 // the API strips one if sent, and administrators are created with `npm run db:create-admin`.
 export default function RegisterPage() {
-  useDocumentTitle('Create an account');
+  usePageMeta({ title: 'Create an account', noindex: true });
   const { register } = useAuth();
   const showToast = useToast();
   const location = useLocation();

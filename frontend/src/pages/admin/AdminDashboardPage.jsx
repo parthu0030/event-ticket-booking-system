@@ -8,7 +8,7 @@ import EmptyState from '../../components/ui/EmptyState.jsx';
 import ErrorState from '../../components/ui/ErrorState.jsx';
 import Skeleton from '../../components/ui/Skeleton.jsx';
 import useAsync from '../../hooks/useAsync.js';
-import useDocumentTitle from '../../hooks/useDocumentTitle.js';
+import usePageMeta from '../../hooks/usePageMeta.js';
 import * as eventService from '../../services/eventService.js';
 import { summarizeEvents } from '../../utils/adminEvents.js';
 import { isPastEvent, isSellingFast, isSoldOut } from '../../utils/events.js';
@@ -52,7 +52,7 @@ function EventList({ title, events, emptyText }) {
 }
 
 export default function AdminDashboardPage() {
-  useDocumentTitle('Admin overview');
+  usePageMeta({ title: 'Admin overview', noindex: true });
   const { data, error, isLoading, reload } = useAsync(() => eventService.listEvents({ includePast: true }), []);
 
   const header = (

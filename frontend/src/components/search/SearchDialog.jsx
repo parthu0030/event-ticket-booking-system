@@ -294,7 +294,7 @@ function SearchPanel({ onClose }) {
           onChange={(event) => setQuery(event.target.value)}
           onKeyDown={handleKeyDown}
           placeholder="Search events, venues, categories or cities"
-          className="h-14 min-w-0 flex-1 bg-transparent text-base placeholder:text-neutral-400 focus:outline-none"
+          className="h-14 min-w-0 flex-1 bg-transparent text-base placeholder:text-neutral-500 focus:outline-none"
         />
         <button
           type="button"

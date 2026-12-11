@@ -11,14 +11,14 @@ const number = (value) => value.toLocaleString('en-IN');
 const iconButton =
   'inline-flex size-8 items-center justify-center rounded-lg text-muted transition-colors hover:bg-subtle hover:text-ink focus-visible:outline-2 focus-visible:outline-ink';
 const textButton =
-  'inline-flex h-9 items-center justify-center gap-1.5 rounded-lg border border-line bg-white px-3 text-sm font-medium transition-colors hover:border-neutral-400 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink';
+  'inline-flex h-10 items-center justify-center gap-1.5 rounded-lg border border-line bg-white px-3 text-sm font-medium transition-colors hover:border-neutral-400 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink';
 
 // `returnTo` is the list URL with its filters, so "Edit" can come back to the same view.
 function EventActions({ event, returnTo, onAddSeats, onDelete, labelled = false }) {
   const linkState = { from: returnTo };
   if (labelled) {
     return (
-      <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+      <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 md:grid-cols-2">
         <Link to={`/events/${event.id}`} className={textButton} aria-label={`View ${event.name}`}>
           <ExternalLink aria-hidden="true" className="size-4" />
           View
@@ -93,13 +93,13 @@ function Seats({ event }) {
 const th = 'px-2.5 py-3 font-medium whitespace-nowrap';
 const td = 'px-2.5 py-3';
 
-// A table from md up (it scrolls sideways when narrow, with the actions pinned on the
-// right) and cards below md.
+// A table from xl up (it still scrolls sideways if squeezed, with the actions pinned on the
+// right) and cards below xl: one per row on phones, two per row from md.
 export default function EventsTable({ events, returnTo, onAddSeats, onDelete }) {
   const actions = { returnTo, onAddSeats, onDelete };
   return (
     <>
-      <div className="relative hidden overflow-x-auto rounded-xl border border-line bg-white md:block">
+      <div className="relative hidden overflow-x-auto rounded-xl border border-line bg-white xl:block">
         <table className="w-full min-w-[60rem] text-left text-sm">
           <thead className="border-b border-line bg-subtle text-xs text-muted">
             <tr>
@@ -163,9 +163,9 @@ export default function EventsTable({ events, returnTo, onAddSeats, onDelete }) 
         </table>
       </div>
 
-      <ul className="space-y-3 md:hidden">
+      <ul className="grid gap-3 md:grid-cols-2 md:gap-4 xl:hidden">
         {events.map((event) => (
-          <li key={event.id} className="rounded-xl border border-line bg-white p-4">
+          <li key={event.id} className="flex flex-col rounded-xl border border-line bg-white p-4">
             <div className="flex gap-3">
               <EventImage
                 src={event.imageUrl}
@@ -184,7 +184,7 @@ export default function EventsTable({ events, returnTo, onAddSeats, onDelete }) 
                 </p>
               </div>
             </div>
-            <dl className="mt-4 grid grid-cols-2 gap-x-4 gap-y-3 text-sm">
+            <dl className="mt-4 mb-4 grid grid-cols-2 gap-x-4 gap-y-3 text-sm">
               <div>
                 <dt className="text-xs text-muted">Date</dt>
                 <dd>
@@ -208,7 +208,7 @@ export default function EventsTable({ events, returnTo, onAddSeats, onDelete }) 
                 </dd>
               </div>
             </dl>
-            <div className="mt-4 border-t border-line pt-4">
+            <div className="mt-auto border-t border-line pt-4">
               <EventActions event={event} {...actions} labelled />
             </div>
           </li>

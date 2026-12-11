@@ -65,7 +65,7 @@ export default function Dialog({ open, onClose, title, description, children, si
             <button
               type="button"
               onClick={onClose}
-              className="-mt-1 -mr-1 rounded-lg p-1.5 text-muted hover:bg-subtle hover:text-ink"
+              className="-mt-1.5 -mr-1.5 rounded-lg p-2 text-muted hover:bg-subtle hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-0 focus-visible:outline-ink"
               aria-label="Close"
             >
               <X aria-hidden="true" className="size-5" />

@@ -32,7 +32,8 @@ const fullDateFormat = new Intl.DateTimeFormat('en-IN', {
 const shortDateFormat = new Intl.DateTimeFormat('en-IN', { day: 'numeric', month: 'short', year: 'numeric' });
 
 export const formatDay = (date) => dayFormat.format(new Date(date)); // Sat, 13 Dec
-export const formatTime = (date) => timeFormat.format(new Date(date)).toUpperCase(); // 7:30 PM
+// A non-breaking space keeps "7:30" and "PM" on the same line in narrow cards.
+export const formatTime = (date) => timeFormat.format(new Date(date)).toUpperCase().replace(/\s+/g, ' '); // 7:30 PM
 export const formatFullDate = (date) => fullDateFormat.format(new Date(date)); // Saturday, 13 December 2026
 export const formatShortDate = (date) => shortDateFormat.format(new Date(date)); // 13 Dec 2026
 export const formatDayAndTime = (date) => `${formatDay(date)} · ${formatTime(date)}`;

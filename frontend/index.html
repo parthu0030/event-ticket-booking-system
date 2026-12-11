@@ -3,19 +3,44 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta name="description" content="Gather — discover upcoming events and book tickets." />
+    <title>Gather — Discover events and book tickets</title>
+    <!-- Defaults for crawlers and link previews that do not run JavaScript. Each page
+         replaces these at runtime (see src/hooks/usePageMeta.js). -->
+    <meta
+      name="description"
+      content="Find concerts, comedy, sport, workshops and more near you, see how many seats are left and book tickets in a few steps."
+    />
+    <meta property="og:site_name" content="Gather" />
+    <meta property="og:type" content="website" />
+    <meta property="og:title" content="Gather — Discover events and book tickets" />
+    <meta
+      property="og:description"
+      content="Find concerts, comedy, sport, workshops and more near you, see how many seats are left and book tickets in a few steps."
+    />
+    <meta name="twitter:card" content="summary" />
+    <meta name="twitter:title" content="Gather — Discover events and book tickets" />
+    <meta
+      name="twitter:description"
+      content="Find concerts, comedy, sport, workshops and more near you, see how many seats are left and book tickets in a few steps."
+    />
     <meta name="theme-color" content="#FAFAF9" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link rel="preconnect" href="https://images.unsplash.com" />
     <link
       rel="stylesheet"
       href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap"
     />
-    <title>Gather — Event tickets</title>
   </head>
   <body>
     <div id="root"></div>
+    <noscript>
+      <p style="font-family: system-ui, sans-serif; padding: 2rem; max-width: 36rem">
+        Gather needs JavaScript to show events and book tickets. Please enable JavaScript in your browser and reload
+        the page.
+      </p>
+    </noscript>
     <script type="module" src="/src/main.jsx"></script>
   </body>
 </html>

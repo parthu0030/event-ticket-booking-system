@@ -1,7 +1,8 @@
 import { ShieldAlert } from 'lucide-react';
+import { Suspense } from 'react';
 import { Navigate, Outlet, useLocation } from 'react-router';
 import useAuth from '../../hooks/useAuth.js';
-import useDocumentTitle from '../../hooks/useDocumentTitle.js';
+import usePageMeta from '../../hooks/usePageMeta.js';
 import MainLayout from '../../layouts/MainLayout.jsx';
 import { loginRedirectState } from '../../utils/authRedirect.js';
 import Container from '../layout/Container.jsx';
@@ -10,7 +11,7 @@ import EmptyState from '../ui/EmptyState.jsx';
 import Spinner from '../ui/Spinner.jsx';
 
 function NoAccess() {
-  useDocumentTitle('No access');
+  usePageMeta({ title: 'No access', noindex: true });
   return (
     <MainLayout>
       <Container className="py-16">
@@ -33,16 +34,21 @@ export default function AdminRoute() {
   const { status, isAdmin } = useAuth();
   const location = useLocation();
 
-  if (status === 'loading') {
-    return (
-      <div className="flex min-h-screen items-center justify-center">
-        <Spinner label="Checking your session" />
-      </div>
-    );
-  }
+  const fullPageSpinner = (label) => (
+    <div className="flex min-h-screen items-center justify-center">
+      <Spinner label={label} />
+    </div>
+  );
+
+  if (status === 'loading') return fullPageSpinner('Checking your session');
   if (status !== 'authenticated') {
     return <Navigate to="/login" replace state={loginRedirectState(location)} />;
   }
   if (!isAdmin) return <NoAccess />;
-  return <Outlet />;
+  // The admin layout is a separate download (see App.jsx).
+  return (
+    <Suspense fallback={fullPageSpinner('Loading the admin dashboard')}>
+      <Outlet />
+    </Suspense>
+  );
 }

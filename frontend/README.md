@@ -29,13 +29,14 @@ The dev server uses `strictPort`. If port 5173 is busy it stops with an error in
 | `npm run build` | Production build to `dist/` |
 | `npm run preview` | Serve the production build |
 | `npm run lint` | Lint with Oxlint |
-| `npm test` | Unit tests for the Explore and My bookings filter and sort logic, the cancellation rule and the post-login redirect (Node's built-in test runner, no extra dependencies) |
+| `npm test` | Unit tests for the Explore and My bookings filter and sort logic, the cancellation rule, the post-login redirect, page metadata and structured data, `robots.txt` and responsive image candidates (Node's built-in test runner, no extra dependencies) |
 
 ## Environment variables
 
 | Variable | Default | Description |
 | --- | --- | --- |
 | `VITE_API_URL` | `http://localhost:4000/api` | Base URL of the Gather API |
+| `VITE_SITE_URL` | The page's own address | Public address of the site, for canonical links, Open Graph URLs and the `Sitemap` line in `robots.txt`. Set it in production |
 
 Vite exposes `VITE_*` variables to the browser, so never put secrets in this file.
 

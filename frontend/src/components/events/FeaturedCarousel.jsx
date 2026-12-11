@@ -1,4 +1,4 @@
-import { ArrowRight, ChevronLeft, ChevronRight } from 'lucide-react';
+import { ArrowRight, ChevronLeft, ChevronRight, Pause, Play } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router';
 import { imageVariant } from '../../utils/events.js';
@@ -15,6 +15,8 @@ const sideArrowClass =
   'absolute top-1/2 z-10 hidden size-11 -translate-y-1/2 items-center justify-center rounded-full bg-white text-ink shadow-card ring-1 ring-line transition-colors hover:ring-neutral-400 lg:flex';
 const inlineArrowClass =
   'flex size-10 items-center justify-center rounded-full bg-white text-ink ring-1 ring-line transition-colors hover:ring-neutral-400 lg:hidden';
+const pauseClass =
+  'flex size-10 items-center justify-center rounded-full bg-white text-ink ring-1 ring-line transition-colors hover:ring-neutral-400 lg:ml-2 lg:size-9';
 
 export function FeaturedCarouselSkeleton() {
   return (
@@ -35,39 +37,45 @@ export function FeaturedCarouselSkeleton() {
 }
 
 // Homepage hero: one event at a time over a blurred copy of its photo. Advances every
-// few seconds unless the pointer or focus is inside it, or the user prefers reduced motion.
-// Previous/next arrows sit beside the slide on wide screens and around the dots on
-// smaller ones; touch users can also swipe.
+// few seconds unless the pointer or focus is inside it, the user stopped it with the
+// pause button, or the user prefers reduced motion. Previous/next arrows sit beside the
+// slide on wide screens and around the dots on smaller ones; touch users can also swipe.
 export default function FeaturedCarousel({ events }) {
   const [index, setIndex] = useState(0);
   const [paused, setPaused] = useState(false);
+  const [stopped, setStopped] = useState(false);
+  const [reduceMotion] = useState(() => window.matchMedia('(prefers-reduced-motion: reduce)').matches);
   const touchStartX = useRef(null);
   const count = events.length;
   const current = events[index % count];
+  const canAutoplay = count > 1 && !reduceMotion;
+  const autoplaying = canAutoplay && !stopped && !paused;
 
-  // Fetch every slide's photos up front so a slide never appears before its image.
+  // Fetch the next slide's photos ahead of time, so it never appears before its image,
+  // without downloading every slide on page load.
   useEffect(() => {
-    for (const event of events) {
-      if (!event.imageUrl) continue;
-      new Image().src = imageVariant(event.imageUrl, 1000);
-      new Image().src = imageVariant(event.imageUrl, 320);
-    }
-  }, [events]);
+    const next = events[(index + 1) % count];
+    if (count < 2 || !next.imageUrl) return;
+    new Image().src = imageVariant(next.imageUrl, 1000);
+    new Image().src = imageVariant(next.imageUrl, 320);
+  }, [events, index, count]);
 
   useEffect(() => {
-    if (count < 2 || paused) return undefined;
-    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return undefined;
+    if (!autoplaying) return undefined;
     const timer = setTimeout(() => setIndex((value) => (value + 1) % count), ADVANCE_AFTER_MS);
     return () => clearTimeout(timer);
-  }, [index, count, paused]);
+  }, [index, count, autoplaying]);
 
   const go = (step) => setIndex((value) => (value + step + count) % count);
 
+  // overflow-clip, not overflow-hidden: the enlarged, blurred backdrop overflows the
+  // section, and a hidden-overflow box can still be scrolled (keyboard focus did so,
+  // shifting the backdrop and uncovering a dark band). A clipped box cannot scroll.
   return (
     <section
       aria-roledescription="carousel"
       aria-label="Featured events"
-      className="relative overflow-hidden border-b border-line bg-white"
+      className="relative overflow-clip border-b border-line bg-white"
       onMouseEnter={() => setPaused(true)}
       onMouseLeave={() => setPaused(false)}
       onFocus={() => setPaused(true)}
@@ -92,47 +100,50 @@ export default function FeaturedCarousel({ events }) {
       )}
 
       <Container className="relative py-8 sm:py-12 lg:py-16">
-        <div
-          key={current.id}
-          role="group"
-          aria-roledescription="slide"
-          aria-label={`${(index % count) + 1} of ${count}`}
-          className="grid items-center gap-7 lg:grid-cols-[minmax(0,1fr)_minmax(0,22rem)] lg:gap-16 lg:px-12"
-        >
-          <div className="order-2 lg:order-1">
-            <p className="flex flex-wrap items-center gap-2.5 text-xs font-semibold tracking-wider uppercase">
-              <span className={`rounded-full px-2.5 py-1 ${current.isFeatured ? 'bg-accent text-white' : 'bg-ink text-white'}`}>
-                {current.isFeatured ? 'Featured' : 'Coming up'}
-              </span>
-              <span className="text-muted">{current.category}</span>
-            </p>
-            <p className="mt-4 text-sm font-semibold text-accent sm:text-base">{formatDayAndTime(current.date)}</p>
-            <h2 className="mt-2 text-3xl leading-[1.08] font-bold tracking-tight text-balance sm:text-4xl lg:text-[52px]">
-              {current.name}
-            </h2>
-            <p className="mt-3 text-base font-medium sm:text-xl">
-              {current.venue}, {current.city}
-            </p>
-            <p className="mt-5 text-base font-semibold sm:text-lg">
-              {formatPrice(current.priceInPaise)}
-              {current.priceInPaise > 0 && <span className="text-sm font-normal text-muted"> per ticket</span>}
-            </p>
-            <Button to={`/events/${current.id}`} size="xl" rounded="xl" className="mt-6 sm:h-14 sm:px-10">
-              View event details
-              <ArrowRight aria-hidden="true" className="size-5" />
-            </Button>
-          </div>
+        {/* Slide changes are announced only while the carousel is not advancing by itself. */}
+        <div aria-live={autoplaying ? 'off' : 'polite'}>
+          <div
+            key={current.id}
+            role="group"
+            aria-roledescription="slide"
+            aria-label={`${(index % count) + 1} of ${count}`}
+            className="grid items-center gap-7 lg:grid-cols-[minmax(0,1fr)_minmax(0,22rem)] lg:gap-16 lg:px-12"
+          >
+            <div className="order-2 lg:order-1">
+              <p className="flex flex-wrap items-center gap-2.5 text-xs font-semibold tracking-wider uppercase">
+                <span className={`rounded-full px-2.5 py-1 ${current.isFeatured ? 'bg-accent text-white' : 'bg-ink text-white'}`}>
+                  {current.isFeatured ? 'Featured' : 'Coming up'}
+                </span>
+                <span className="text-muted">{current.category}</span>
+              </p>
+              <p className="mt-4 text-sm font-semibold text-accent sm:text-base">{formatDayAndTime(current.date)}</p>
+              <h2 className="mt-2 text-3xl leading-[1.08] font-bold tracking-tight text-balance sm:text-4xl lg:text-[52px]">
+                {current.name}
+              </h2>
+              <p className="mt-3 text-base font-medium sm:text-xl">
+                {current.venue}, {current.city}
+              </p>
+              <p className="mt-5 text-base font-semibold sm:text-lg">
+                {formatPrice(current.priceInPaise)}
+                {current.priceInPaise > 0 && <span className="text-sm font-normal text-muted"> per ticket</span>}
+              </p>
+              <Button to={`/events/${current.id}`} size="xl" rounded="xl" className="mt-6 sm:h-14 sm:px-10">
+                View event details
+                <ArrowRight aria-hidden="true" className="size-5" />
+              </Button>
+            </div>
 
-          <Link to={`/events/${current.id}`} tabIndex={-1} aria-hidden="true" className="order-1 block lg:order-2">
-            <EventImage
-              src={current.imageUrl}
-              alt=""
-              category={current.category}
-              width={1000}
-              priority
-              className="aspect-[4/3] w-full rounded-2xl shadow-raised sm:aspect-[16/10] lg:aspect-[4/5]"
-            />
-          </Link>
+            <Link to={`/events/${current.id}`} tabIndex={-1} aria-hidden="true" className="order-1 block lg:order-2">
+              <EventImage
+                src={current.imageUrl}
+                alt=""
+                category={current.category}
+                width={1000}
+                priority
+                className="aspect-[4/3] w-full rounded-2xl shadow-raised sm:aspect-[16/10] lg:aspect-[4/5]"
+              />
+            </Link>
+          </div>
         </div>
 
         {count > 1 && (
@@ -168,6 +179,16 @@ export default function FeaturedCarousel({ events }) {
               <button type="button" onClick={() => go(1)} className={inlineArrowClass} aria-label="Next featured event">
                 <ChevronRight aria-hidden="true" className="size-5" />
               </button>
+              {canAutoplay && (
+                <button
+                  type="button"
+                  onClick={() => setStopped((value) => !value)}
+                  className={pauseClass}
+                  aria-label={stopped ? 'Play featured events slideshow' : 'Pause featured events slideshow'}
+                >
+                  {stopped ? <Play aria-hidden="true" className="size-4" /> : <Pause aria-hidden="true" className="size-4" />}
+                </button>
+              )}
             </div>
           </>
         )}

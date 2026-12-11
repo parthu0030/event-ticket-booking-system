@@ -181,12 +181,14 @@ Real `.env` files are git-ignored. Only the `.env.example` templates are committ
 | `backend/.env` | `ADMIN_EMAIL` | Used only by `npm run db:create-admin` |
 | `backend/.env` | `ADMIN_PASSWORD` | Used only by `npm run db:create-admin`. Same rules as registration: 8–72 characters and at most 72 bytes |
 | `frontend/.env` | `VITE_API_URL` | Base URL of the API (default `http://localhost:4000/api`) |
+| `frontend/.env` | `VITE_SITE_URL` | Public address of the site, used for canonical links, Open Graph URLs and the `robots.txt` sitemap line. Optional in development (the page's own address is used); set it in production |
 
 ## Documentation
 
 - [API documentation](docs/API_DOCUMENTATION.md): every endpoint, with real request and response examples
 - [Database design](docs/DATABASE_DESIGN.md): schema, relationships, integrity rules and migrations
 - [Test report](docs/TEST_REPORT.md): red-green records and manual verification
+- [UI/UX audit](docs/ui-ux-audit.md): responsive, accessibility, SEO and performance review with measured results
 - [AI prompts and conversation exports](prompts/README.md)
 
 ## Development approach

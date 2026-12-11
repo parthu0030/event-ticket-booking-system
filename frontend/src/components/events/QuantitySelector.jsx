@@ -2,7 +2,7 @@ import { Minus, Plus } from 'lucide-react';
 
 // Whole numbers between `min` and `max` only; the buttons disable at the limits.
 export default function QuantitySelector({ value, onChange, min = 1, max, disabled = false, size = 'md' }) {
-  const buttonSize = size === 'sm' ? 'size-9' : 'size-11';
+  const buttonSize = size === 'sm' ? 'size-10' : 'size-11';
   const buttonClass = `flex ${buttonSize} items-center justify-center rounded-lg border border-line bg-white transition-colors hover:border-ink disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:border-line`;
 
   return (

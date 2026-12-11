@@ -1,15 +1,11 @@
+import { lazy } from 'react';
 import { Navigate, Route, Routes, useLocation } from 'react-router';
 import ScrollToTop from './components/layout/ScrollToTop.jsx';
 import AdminRoute from './components/routing/AdminRoute.jsx';
 import GuestRoute from './components/routing/GuestRoute.jsx';
 import ProtectedRoute from './components/routing/ProtectedRoute.jsx';
-import AdminLayout from './layouts/AdminLayout.jsx';
 import AuthLayout from './layouts/AuthLayout.jsx';
 import MainLayout from './layouts/MainLayout.jsx';
-import AdminDashboardPage from './pages/admin/AdminDashboardPage.jsx';
-import CreateEventPage from './pages/admin/CreateEventPage.jsx';
-import EditEventPage from './pages/admin/EditEventPage.jsx';
-import ManageEventsPage from './pages/admin/ManageEventsPage.jsx';
 import EventDetailsPage from './pages/EventDetailsPage.jsx';
 import ExploreEventsPage from './pages/ExploreEventsPage.jsx';
 import HomePage from './pages/HomePage.jsx';
@@ -19,6 +15,13 @@ import MyBookingsPage from './pages/MyBookingsPage.jsx';
 import NotFoundPage from './pages/NotFoundPage.jsx';
 import ProfilePage from './pages/ProfilePage.jsx';
 import RegisterPage from './pages/RegisterPage.jsx';
+
+// The admin area is loaded on demand, so visitors never download its forms and tables.
+const AdminLayout = lazy(() => import('./layouts/AdminLayout.jsx'));
+const AdminDashboardPage = lazy(() => import('./pages/admin/AdminDashboardPage.jsx'));
+const ManageEventsPage = lazy(() => import('./pages/admin/ManageEventsPage.jsx'));
+const CreateEventPage = lazy(() => import('./pages/admin/CreateEventPage.jsx'));
+const EditEventPage = lazy(() => import('./pages/admin/EditEventPage.jsx'));
 
 // Bookings used to live at /bookings; keep old links (and their filters) working.
 function BookingsRedirect() {

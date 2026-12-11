@@ -10,6 +10,7 @@ Every example response below was captured from the real API on 2026-12-11 (the s
 - [Authentication and roles](#authentication-and-roles)
 - [Endpoint summary](#endpoint-summary)
 - [Health](#health)
+- [Sitemap](#sitemap)
 - [Auth](#auth)
 - [Events (public)](#events-public)
 - [Events (admin)](#events-admin)
@@ -101,6 +102,7 @@ Protected endpoints accept a JWT in either of two ways. If both are sent, the `A
 | Method | Path | Access | Purpose |
 | --- | --- | --- | --- |
 | GET | `/health` | Public | API and database status |
+| GET | `/sitemap.xml` | Public | XML sitemap of the frontend's public pages and upcoming events |
 | POST | `/auth/register` | Public | Create a `USER` (customer) account and sign it in |
 | POST | `/auth/login` | Public | Sign in |
 | POST | `/auth/logout` | Public | Clear the session cookie |
@@ -142,6 +144,35 @@ Reports whether the API is running and can query the database. No authentication
 ```json
 { "success": false, "message": "Database is unavailable" }
 ```
+
+## Sitemap
+
+### `GET /api/sitemap.xml`
+
+An [XML sitemap](https://www.sitemaps.org/protocol.html) for search engines. No authentication. The frontend's `robots.txt` points to it. It is built from the database on every request, so new, edited and past events are reflected at once.
+
+- URLs point at the frontend (`CLIENT_URL`), not at the API.
+- It lists the public pages `/`, `/events`, `/about`, `/contact`, `/terms` and `/privacy`, then every **upcoming** event as `/events/:id`, with `<lastmod>` set to the event's `updatedAt`.
+- It never lists past events, the log-in, registration, booking, profile or admin pages, or any `/api/` URL.
+- Unlike the JSON endpoints it does not use the `{ success, data }` envelope.
+
+**200 OK**: `Content-Type: application/xml; charset=utf-8`, `Cache-Control: public, max-age=3600`
+
+```xml
+<?xml version="1.0" encoding="UTF-8"?>
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+<url><loc>http://localhost:5173/</loc></url>
+<url><loc>http://localhost:5173/events</loc></url>
+<url><loc>http://localhost:5173/about</loc></url>
+<url><loc>http://localhost:5173/contact</loc></url>
+<url><loc>http://localhost:5173/terms</loc></url>
+<url><loc>http://localhost:5173/privacy</loc></url>
+<url><loc>http://localhost:5173/events/cmximciuq000cp9rtz8hfii3d</loc><lastmod>2026-12-11T06:42:43.048Z</lastmod></url>
+<!-- … one <url> per upcoming event (18 in the development database) … -->
+</urlset>
+```
+
+Covered by `tests/sitemap.test.js`.
 
 ## Auth
 

@@ -91,7 +91,7 @@ backend/
 │   │   ├── env.js             Validated, frozen environment config
 │   │   ├── databaseUrl.js     Resolves the SQLite path relative to backend/
 │   │   └── database.js        Shared PrismaClient (better-sqlite3 adapter, password hash omitted by default)
-│   ├── controllers/           Thin HTTP layer: auth, event, booking, health
+│   ├── controllers/           Thin HTTP layer: auth, event, booking, health, sitemap
 │   ├── services/              Business logic and database access (booking and cancellation transactions)
 │   ├── routes/                Express routers, mounted under /api
 │   ├── middleware/
@@ -101,7 +101,7 @@ backend/
 │   │   ├── notFound.js
 │   │   └── errorHandler.js    Centralized JSON error responses
 │   ├── validators/            Zod schemas: auth, event (fields, search query), booking
-│   ├── utils/                 ApiError, success-response helper, JWT helpers (HS256), session cookie helpers, Prisma error checks
+│   ├── utils/                 ApiError, success-response helper, JWT helpers (HS256), session cookie helpers, Prisma error checks, XML sitemap builder
 │   ├── app.js                 Express app (exported for Supertest)
 │   └── server.js              Starts the HTTP server, handles graceful shutdown
 ├── tests/
@@ -115,7 +115,8 @@ backend/
 │   ├── session.test.js        Session cookie, logout, cross-site request protection, CORS credentials
 │   ├── sessionCookie.test.js  Cookie options (Secure, SameSite) and cookie parsing
 │   ├── events.test.js         Listing, search, cities, admin access, create, update, delete and add-seats rules
-│   └── bookings.test.js       Booking, history, ownership, cancellation, seat restoration, rollback, concurrency
+│   ├── bookings.test.js       Booking, history, ownership, cancellation, seat restoration, rollback, concurrency
+│   └── sitemap.test.js        XML sitemap: public pages and upcoming events only
 ├── prisma.config.js           Prisma CLI configuration (schema, migrations, datasource)
 ├── vitest.config.js
 └── .env.example
@@ -135,6 +136,7 @@ Express 5 forwards errors from async handlers to the error middleware automatica
 | Method | Path | Access |
 | --- | --- | --- |
 | GET | `/api/health` | Public |
+| GET | `/api/sitemap.xml` | Public (XML sitemap of the frontend's public pages and upcoming events) |
 | POST | `/api/auth/register`, `/api/auth/login`, `/api/auth/logout` | Public |
 | GET | `/api/auth/me` | Signed in |
 | GET | `/api/events`, `/api/events/search`, `/api/events/cities`, `/api/events/:id` | Public |

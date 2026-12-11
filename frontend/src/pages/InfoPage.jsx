@@ -1,13 +1,16 @@
 import { Link } from 'react-router';
 import Container from '../components/layout/Container.jsx';
-import useDocumentTitle from '../hooks/useDocumentTitle.js';
+import usePageMeta from '../hooks/usePageMeta.js';
 import { MAX_TICKETS_PER_BOOKING } from '../utils/events.js';
+import { shorten } from '../utils/seo.js';
 
 // Plain, accurate descriptions of how this project works. Gather is a demonstration
 // booking platform: it takes no payments and has no support desk.
 const PAGES = {
   about: {
     title: 'About Gather',
+    // The document title already ends in "· Gather".
+    metaTitle: 'About',
     sections: [
       {
         body: [
@@ -90,8 +93,8 @@ const PAGES = {
 };
 
 export default function InfoPage({ page }) {
-  const { title, sections } = PAGES[page];
-  useDocumentTitle(title);
+  const { title, metaTitle, sections } = PAGES[page];
+  usePageMeta({ title: metaTitle ?? title, description: shorten(sections[0].body.join(' ')) });
 
   return (
     <Container className="py-10 sm:py-14">

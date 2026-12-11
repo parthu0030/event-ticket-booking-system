@@ -13,7 +13,7 @@ import EmptyState from '../components/ui/EmptyState.jsx';
 import ErrorState from '../components/ui/ErrorState.jsx';
 import useAsync from '../hooks/useAsync.js';
 import useCity from '../hooks/useCity.js';
-import useDocumentTitle from '../hooks/useDocumentTitle.js';
+import usePageMeta from '../hooks/usePageMeta.js';
 import * as eventService from '../services/eventService.js';
 import {
   DEFAULT_SORT,
@@ -31,6 +31,7 @@ import {
   validateDraft,
 } from '../utils/exploreFilters.js';
 import { pluralize } from '../utils/format.js';
+import { exploreTitle } from '../utils/seo.js';
 
 const SEARCH_DELAY_MS = 300;
 const CLEARED_FILTERS = Object.fromEntries(FILTER_KEYS.map((key) => [key, '']));
@@ -42,11 +43,17 @@ function filterValues({ city, category, minPrice, maxPrice, date, from, to }) {
 }
 
 export default function ExploreEventsPage() {
-  useDocumentTitle('Explore events');
   const [searchParams, setSearchParams] = useSearchParams();
   const { city, setCity } = useCity();
   const filters = readExploreState(searchParams);
   const { q, sort, page } = filters;
+  // Only the category is part of the canonical URL: it makes a meaningful listing page, while
+  // search text, dates, prices, sorting and paging are views of the same list.
+  usePageMeta({
+    title: exploreTitle({ category: filters.category, city }),
+    description: `Browse upcoming ${filters.category ? `${filters.category} ` : ''}events${city ? ` in ${city}` : ''} on Gather. Filter by city, date and price, check seat availability and book tickets.`,
+    path: filters.category ? `/events?category=${encodeURIComponent(filters.category)}` : '/events',
+  });
   const [filtersOpen, setFiltersOpen] = useState(false);
   const resultsRef = useRef(null);
   const gridRef = useRef(null);
@@ -304,7 +311,7 @@ export default function ExploreEventsPage() {
               onChange={(event) => handleQueryChange(event.target.value)}
               placeholder="Search events, venues or cities"
               maxLength={MAX_QUERY_LENGTH}
-              className={`h-12 w-full rounded-xl border border-line bg-white pl-12 text-base placeholder:text-neutral-400 transition-colors hover:border-neutral-400 focus:border-ink focus:ring-2 focus:ring-ink/10 focus:outline-none sm:h-13 [&::-webkit-search-cancel-button]:appearance-none ${queryInput ? 'pr-12' : 'pr-4'}`}
+              className={`h-12 w-full rounded-xl border border-line bg-white pl-12 text-base placeholder:text-neutral-500 transition-colors hover:border-neutral-400 focus:border-ink focus:ring-2 focus:ring-ink/10 focus:outline-none sm:h-13 [&::-webkit-search-cancel-button]:appearance-none ${queryInput ? 'pr-12' : 'pr-4'}`}
             />
             {queryInput && (
               <button
@@ -353,7 +360,7 @@ export default function ExploreEventsPage() {
               type="button"
               onClick={clearFilters}
               disabled={!canClearFilters}
-              className="text-sm font-medium text-muted underline-offset-4 transition-colors hover:text-ink hover:underline disabled:cursor-default disabled:opacity-40 disabled:hover:no-underline"
+              className="-my-2 py-2 text-sm font-medium text-muted underline-offset-4 transition-colors hover:text-ink hover:underline disabled:cursor-default disabled:opacity-40 disabled:hover:no-underline"
             >
               Clear all
             </button>

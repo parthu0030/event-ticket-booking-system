@@ -24,6 +24,15 @@ export function listEvents({ includePast = false } = {}) {
   });
 }
 
+// Only what the sitemap needs: which upcoming events exist and when each last changed.
+export function listSitemapEvents() {
+  return prisma.event.findMany({
+    where: upcoming(),
+    select: { id: true, updatedAt: true },
+    orderBy: { date: 'asc' },
+  });
+}
+
 const SEARCHABLE_FIELDS = ['name', 'venue', 'category', 'city'];
 
 // Prisma turns `contains` into SQLite `LIKE '%' || ? || '%'` with no ESCAPE clause, so a

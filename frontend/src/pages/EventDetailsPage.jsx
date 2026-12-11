@@ -19,7 +19,7 @@ import ErrorState from '../components/ui/ErrorState.jsx';
 import Skeleton from '../components/ui/Skeleton.jsx';
 import useAsync from '../hooks/useAsync.js';
 import useAuth from '../hooks/useAuth.js';
-import useDocumentTitle from '../hooks/useDocumentTitle.js';
+import usePageMeta, { SITE_URL } from '../hooks/usePageMeta.js';
 import useToast from '../hooks/useToast.js';
 import * as bookingService from '../services/bookingService.js';
 import * as eventService from '../services/eventService.js';
@@ -27,6 +27,7 @@ import { loginRedirectState, readResumeBooking } from '../utils/authRedirect.js'
 import { getErrorMessage } from '../utils/errors.js';
 import { MAX_TICKETS_PER_BOOKING } from '../utils/events.js';
 import { formatFullDate, formatPrice, formatTime, pluralize } from '../utils/format.js';
+import { eventDescription, eventJsonLd } from '../utils/seo.js';
 
 const LONG_DESCRIPTION = 420;
 
@@ -104,7 +105,12 @@ export default function EventDetailsPage() {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [bookingError, setBookingError] = useState(null);
   const [confirmedBooking, setConfirmedBooking] = useState(null);
-  useDocumentTitle(event?.name ?? (error ? 'Event' : 'Loading event'));
+  const notFound = error?.response?.status === 404;
+  usePageMeta(
+    event
+      ? { title: event.name, description: eventDescription(event), image: event.imageUrl, jsonLd: eventJsonLd(event, SITE_URL) }
+      : { title: notFound ? 'Event not found' : error ? 'Event' : 'Loading event', noindex: Boolean(error) },
+  );
 
   // Drop the returned state once read, so a reload does not show the notice again.
   const hasResumeState = Boolean(location.state?.resumeBooking);
@@ -117,12 +123,13 @@ export default function EventDetailsPage() {
   if (error && !event) {
     return (
       <Container className="py-16">
-        {error.response?.status === 404 ? (
+        {notFound ? (
           <EmptyState
             icon={CalendarX2}
             title="Event not found"
             description="This event may have been removed, or the link is incorrect."
             action={<Button to="/events">Explore events</Button>}
+            headingLevel={1}
           />
         ) : (
           <ErrorState title="We couldn’t load this event" error={error} onRetry={reload} />
@@ -189,7 +196,7 @@ export default function EventDetailsPage() {
   };
 
   return (
-    <div className="pb-32 lg:pb-0">
+    <div>
       <Container className="py-6 sm:py-10">
         <div className="flex items-center justify-between gap-4">
           <BackLink to="/events">All events</BackLink>
@@ -222,6 +229,7 @@ export default function EventDetailsPage() {
           alt={event.name}
           category={event.category}
           width={1800}
+          sizes="(min-width: 1280px) 1216px, 100vw"
           priority
           className="mt-6 aspect-[4/3] w-full rounded-2xl sm:aspect-[2/1] lg:aspect-[21/9]"
         />
@@ -270,6 +278,10 @@ export default function EventDetailsPage() {
                   <p className="shrink-0 text-lg font-semibold">{formatPrice(event.priceInPaise)}</p>
                 </div>
                 <AvailabilityMeter event={event} className="mt-5 border-t border-line pt-5" />
+                <p className="mt-4 text-xs leading-relaxed text-muted lg:hidden">
+                  No payment is collected. Your seats are reserved as soon as you book, and you can cancel any time before
+                  the event.
+                </p>
               </div>
             </section>
           </div>

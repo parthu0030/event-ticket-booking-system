@@ -214,7 +214,7 @@ export default function EventForm({ event, onSubmit, onCancel, submitLabel }) {
             type="checkbox"
             checked={values.isFeatured}
             onChange={(changeEvent) => update('isFeatured', changeEvent.target.checked)}
-            className="mt-0.5 size-4 accent-ink"
+            className="mt-0.5 size-5 shrink-0 accent-ink"
           />
           <span className="text-sm">
             <span className="font-medium">Feature on the homepage</span>

@@ -14,7 +14,7 @@ import TextField from '../../components/ui/TextField.jsx';
 import { fieldControl } from '../../components/ui/fieldUtils.js';
 import useAsync from '../../hooks/useAsync.js';
 import useCity from '../../hooks/useCity.js';
-import useDocumentTitle from '../../hooks/useDocumentTitle.js';
+import usePageMeta from '../../hooks/usePageMeta.js';
 import useToast from '../../hooks/useToast.js';
 import * as eventService from '../../services/eventService.js';
 import {
@@ -53,7 +53,7 @@ function Pagination({ page, pageCount, onChange }) {
 }
 
 export default function ManageEventsPage() {
-  useDocumentTitle('Manage events');
+  usePageMeta({ title: 'Manage events', noindex: true });
   const showToast = useToast();
   const location = useLocation();
   const { refreshCities } = useCity();
@@ -210,8 +210,8 @@ export default function ManageEventsPage() {
       </div>
 
       <div className="mt-6 rounded-xl border border-line bg-white p-4">
-        <div className="grid grid-cols-2 gap-x-3 gap-y-4 sm:gap-x-4 lg:grid-cols-[minmax(0,1.6fr)_repeat(4,minmax(0,1fr))]">
-          <form role="search" onSubmit={submitQuery} className="col-span-2 lg:col-span-1">
+        <div className="grid grid-cols-1 gap-x-3 gap-y-4 min-[400px]:grid-cols-2 sm:gap-x-4 lg:grid-cols-[minmax(0,1.6fr)_repeat(4,minmax(0,1fr))]">
+          <form role="search" onSubmit={submitQuery} className="min-[400px]:col-span-2 lg:col-span-1">
             <label htmlFor="admin-event-search" className="mb-1.5 block text-sm font-medium">
               Search
             </label>

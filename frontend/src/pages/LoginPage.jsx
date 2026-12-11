@@ -5,7 +5,7 @@ import Button from '../components/ui/Button.jsx';
 import PasswordField from '../components/ui/PasswordField.jsx';
 import TextField from '../components/ui/TextField.jsx';
 import useAuth from '../hooks/useAuth.js';
-import useDocumentTitle from '../hooks/useDocumentTitle.js';
+import usePageMeta from '../hooks/usePageMeta.js';
 import useToast from '../hooks/useToast.js';
 import { readResumeBooking } from '../utils/authRedirect.js';
 import { getErrorMessage, getFieldErrors } from '../utils/errors.js';
@@ -18,7 +18,7 @@ const focusField = (field) => document.getElementById(FIELD_IDS[field])?.focus()
 // There is no "Remember me" option: every session lasts JWT_EXPIRES_IN (1 day by default)
 // and survives browser restarts, so the API has no shorter session for it to choose.
 export default function LoginPage() {
-  useDocumentTitle('Log in');
+  usePageMeta({ title: 'Log in', noindex: true });
   const { login } = useAuth();
   const showToast = useToast();
   const location = useLocation();

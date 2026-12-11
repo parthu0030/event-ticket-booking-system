@@ -8,7 +8,7 @@ import ErrorState from '../../components/ui/ErrorState.jsx';
 import Spinner from '../../components/ui/Spinner.jsx';
 import useAsync from '../../hooks/useAsync.js';
 import useCity from '../../hooks/useCity.js';
-import useDocumentTitle from '../../hooks/useDocumentTitle.js';
+import usePageMeta from '../../hooks/usePageMeta.js';
 import useToast from '../../hooks/useToast.js';
 import * as eventService from '../../services/eventService.js';
 
@@ -26,7 +26,7 @@ export default function EditEventPage() {
   const showToast = useToast();
   const { refreshCities } = useCity();
   const { data: event, error, isLoading, reload } = useAsync(() => eventService.getEvent(eventId), [eventId]);
-  useDocumentTitle(event ? `Edit ${event.name}` : 'Edit event');
+  usePageMeta({ title: event ? `Edit ${event.name}` : 'Edit event', noindex: true });
 
   async function handleSubmit(changes) {
     const updated = await eventService.updateEvent(eventId, changes);

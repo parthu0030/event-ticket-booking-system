@@ -63,7 +63,7 @@ export default function Navbar() {
               type="button"
               onClick={() => setSearchOpen(true)}
               aria-haspopup="dialog"
-              className="hidden h-11 w-[min(30rem,34vw)] items-center gap-3 rounded-xl border border-line bg-white px-4 text-left text-sm text-neutral-400 transition-colors hover:border-neutral-400 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink lg:flex"
+              className="hidden h-11 w-[min(30rem,34vw)] items-center gap-3 rounded-xl border border-line bg-white px-4 text-left text-sm text-muted transition-colors hover:border-neutral-400 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink lg:flex"
             >
               <Search aria-hidden="true" className="size-[18px] shrink-0 text-muted" />
               <span className="min-w-0 flex-1 truncate">

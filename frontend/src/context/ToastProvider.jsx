@@ -49,7 +49,7 @@ export default function ToastProvider({ children }) {
               <button
                 type="button"
                 onClick={() => dismissToast(toast.id)}
-                className="rounded p-0.5 text-muted hover:text-ink"
+                className="-m-1.5 rounded-lg p-1.5 text-muted hover:bg-subtle hover:text-ink focus-visible:outline-2 focus-visible:outline-ink"
                 aria-label="Dismiss notification"
               >
                 <X aria-hidden="true" className="size-4" />

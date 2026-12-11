@@ -13,11 +13,12 @@ import EmptyState from '../components/ui/EmptyState.jsx';
 import ErrorState from '../components/ui/ErrorState.jsx';
 import useAsync from '../hooks/useAsync.js';
 import useCity from '../hooks/useCity.js';
-import useDocumentTitle from '../hooks/useDocumentTitle.js';
+import usePageMeta, { SITE_URL } from '../hooks/usePageMeta.js';
 import * as eventService from '../services/eventService.js';
 import { rangeForPreset } from '../utils/dateRanges.js';
 import { byPopularity, seatsSold } from '../utils/events.js';
 import { pluralize } from '../utils/format.js';
+import { siteJsonLd } from '../utils/seo.js';
 
 const UPCOMING_LIMIT = 8;
 const RAIL_LIMIT = 10;
@@ -51,10 +52,13 @@ function exploreLink(filters) {
 }
 
 // Upcoming events in date order (the API sorts soonest first), with quick date and
-// category filters that use the search endpoint.
-function UpcomingSection({ city }) {
+// category filters. Without filters it shows `cityEvents`, which the page has already
+// loaded (the same upcoming events, soonest first); only a filter asks the search endpoint.
+function UpcomingSection({ city, cityEvents }) {
   const [filters, setFilters] = useState({ date: '', category: '' });
-  const { data, error, isLoading, reload } = useAsync(() => {
+  const hasFilters = Boolean(filters.date || filters.category);
+  const search = useAsync(() => {
+    if (!hasFilters) return Promise.resolve(null);
     const range = rangeForPreset(filters.date);
     return eventService.searchEvents({
       city,
@@ -64,11 +68,16 @@ function UpcomingSection({ city }) {
     });
   }, [city, filters.date, filters.category]);
 
+  // While a filter loads, the previous list stays on screen (dimmed) instead of a skeleton.
+  const data = hasFilters ? (search.data ?? cityEvents) : cityEvents;
+  const isLoading = hasFilters ? search.isLoading : cityEvents === undefined;
+  // A failed filter request is reported, never replaced by the unfiltered list.
+  const error = hasFilters ? search.error : null;
+  const { reload } = search;
   const events = data ?? [];
-  const hasFilters = Boolean(filters.date || filters.category);
 
   let content;
-  if (error && !data) content = <ErrorState title="We couldn’t load events" error={error} onRetry={reload} />;
+  if (error) content = <ErrorState title="We couldn’t load events" error={error} onRetry={reload} />;
   else if (isLoading && !data) content = <EventGrid events={[]} isLoading skeletonCount={4} />;
   else if (events.length === 0) {
     content = (
@@ -117,7 +126,7 @@ function UpcomingSection({ city }) {
 }
 
 export default function HomePage() {
-  useDocumentTitle(null);
+  usePageMeta({ path: '/', jsonLd: siteJsonLd(SITE_URL) });
   const { city, setCity } = useCity();
   const { data, error, isLoading, reload } = useAsync(() => eventService.listEvents(), []);
 
@@ -173,7 +182,7 @@ export default function HomePage() {
             {loaded && rail && (
               <EventRail id="second-rail" title={rail.title} description={rail.description} linkTo="/events" events={rail.events} />
             )}
-            <UpcomingSection key={city} city={city} />
+            <UpcomingSection key={city} city={city} cityEvents={loaded ? events : undefined} />
           </>
         )}
         <CityTiles events={allEvents} isLoading={!loaded} />

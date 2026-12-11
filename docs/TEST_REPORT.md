@@ -22,12 +22,12 @@ npm test                # API: Vitest + Supertest
 npm run test:coverage   # the same run with line, branch and function coverage
 
 cd frontend
-npm test          # Explore, My bookings and admin logic, registration rules, cancellation rule, post-login redirect: Node's built-in test runner
+npm test          # Explore, My bookings and admin logic, registration rules, cancellation rule, post-login redirect, page metadata, robots.txt, image sizes: Node's built-in test runner
 ```
 
 ## Summary
 
-Latest full run: **11 test files, 173 tests, 173 passed, 0 failed, 0 skipped** (2026-12-11, 8.07 s). Coverage: 94.48 % of statements, 91.40 % of branches, 93.90 % of functions, 94.73 % of lines ([details](tdd-evidence.md#8-commands-and-results-after-the-audit)).
+Latest full run: **12 test files, 180 tests, 180 passed, 0 failed, 0 skipped** (2026-12-11, 8.79 s, after [Phase 11](#phase-11-uiux-responsiveness-seo-and-performance)). Coverage at the end of Phase 10, before the sitemap was added: 94.48 % of statements, 91.40 % of branches, 93.90 % of functions, 94.73 % of lines ([details](tdd-evidence.md#8-commands-and-results-after-the-audit)).
 
 | Test file | Feature | Tests | Passed | Failed |
 | --- | --- | --- | --- | --- |
@@ -42,9 +42,10 @@ Latest full run: **11 test files, 173 tests, 173 passed, 0 failed, 0 skipped** (
 | `tests/createAdmin.test.js` | The `db:create-admin` script, run as a separate process | 3 | 3 | 0 |
 | `tests/persistence.test.js` | Data read back by a separate process, database constraints | 5 | 5 | 0 |
 | `tests/testDatabase.test.js` | The guard that keeps tests on `test.db` | 5 | 5 | 0 |
-| **Total** | | **173** | **173** | **0** |
+| `tests/sitemap.test.js` | `GET /api/sitemap.xml`: public pages and upcoming events only, XML escaping, caching | 7 | 7 | 0 |
+| **Total** | | **180** | **180** | **0** |
 
-Frontend: **7 test files, 96 tests, 96 passed, 0 failed** (Node's built-in test runner): `frontend/src/pages/authValidation.test.js` (4, the registration password rules), `frontend/src/utils/exploreFilters.test.js` (26, the Explore page's filter and sort logic), `frontend/src/utils/authRedirect.test.js` (8, where to go after logging in), `frontend/src/utils/bookingFilters.test.js` (17, My bookings filters, counts and sorting), `frontend/src/components/bookings/bookingRules.test.js` (3, when the Cancel button shows), `frontend/src/utils/adminEvents.test.js` (21, the admin events list and overview figures) and `frontend/src/components/admin/eventFormModel.test.js` (17, the admin event form and add-seats validation). The rest of the frontend was checked with Oxlint, a production build and manual checks in a browser against the running API. Those results are in [Phase 4](#phase-4-frontend-verification), [Phase 5](#phase-5-homepage-and-event-discovery-verification), [Phase 6](#phase-6-explore-events-page), [Phase 7](#phase-7-authentication-and-sessions), [Phase 8](#phase-8-booking-management) [Phase 9](#phase-9-admin-dashboard-and-event-management) and [Phase 10](#phase-10-tdd-verification-and-backend-quality-audit).
+Frontend: **11 test files, 119 tests, 119 passed, 0 failed** (Node's built-in test runner): `frontend/src/pages/authValidation.test.js` (4, the registration password rules), `frontend/src/utils/exploreFilters.test.js` (26, the Explore page's filter and sort logic), `frontend/src/utils/authRedirect.test.js` (8, where to go after logging in), `frontend/src/utils/bookingFilters.test.js` (17, My bookings filters, counts and sorting), `frontend/src/components/bookings/bookingRules.test.js` (3, when the Cancel button shows), `frontend/src/utils/adminEvents.test.js` (21, the admin events list and overview figures) `frontend/src/components/admin/eventFormModel.test.js` (17, the admin event form and add-seats validation), `frontend/src/utils/format.test.js` (2, times that do not break across lines), `frontend/src/utils/seo.test.js` (13, page titles, descriptions and structured data built only from real event fields), `frontend/src/utils/robots.test.js` (5, robots.txt) and `frontend/src/utils/images.test.js` (3, responsive image candidates). The rest of the frontend was checked with Oxlint, a production build and manual checks in a browser against the running API. Those results are in [Phase 4](#phase-4-frontend-verification), [Phase 5](#phase-5-homepage-and-event-discovery-verification), [Phase 6](#phase-6-explore-events-page), [Phase 7](#phase-7-authentication-and-sessions), [Phase 8](#phase-8-booking-management) [Phase 9](#phase-9-admin-dashboard-and-event-management), [Phase 10](#phase-10-tdd-verification-and-backend-quality-audit) and [Phase 11](#phase-11-uiux-responsiveness-seo-and-performance).
 
 ### Red-green history
 
@@ -90,6 +91,16 @@ Each backend feature followed Red-Green-Refactor. The failing tests were written
 | Test database guard green | 166 passed |
 | Event deleted mid-request red | 2 failed, 1 passed (filtered) |
 | Event deleted mid-request green | 173 passed |
+| Time format and page metadata red (frontend) | 3 failed; the metadata test file could not load its module |
+| Time format and page metadata green (frontend) | 15 passed |
+| Sitemap red | Test file could not load its module; then 3 failed, 4 passed (sitemap file) |
+| Sitemap green | 7 passed (sitemap file); 180 passed (full suite) |
+| robots.txt red (frontend) | Test file could not load its module |
+| robots.txt green (frontend) | 5 passed |
+| Responsive images red (frontend) | 1 failed (missing export) |
+| Responsive images green (frontend) | 2 passed |
+| 800 w image candidate red (frontend) | 1 failed, 2 passed (images file) |
+| 800 w image candidate green (frontend) | 3 passed; 119 passed (whole frontend suite) |
 
 ## Phase 1: API foundation (TDD record)
 
@@ -682,3 +693,39 @@ Checked against the running API and the development database. Before the checks 
 ### Clean-up after the checks
 
 The 2 test bookings and the 2 test accounts were deleted, and the 1 seat held by the remaining confirmed booking was given back. Afterwards the development database had 1 user, 19 events and 0 bookings, and every event row (code, name, price, seats and date) was identical to the copy taken before the checks. The temporary password files and the copy were deleted.
+
+## Phase 11: UI/UX, responsiveness, SEO and performance
+
+Checked on 2026-12-11. The full audit is in [ui-ux-audit.md](ui-ux-audit.md): the pages and widths reviewed, each problem with its fix and measured result, the SEO set-up and its limits, and the clean-up. In short:
+
+- Reviewed at 1920, 1440, 1024, 768, 390 and 360 px.
+- Fixed:
+  - the mobile booking bar covering the footer
+  - the admin table scrolling sideways between 768 and 1279 px
+  - times wrapping
+  - small touch targets
+  - text under 4.5:1 contrast
+  - missing or skipped headings
+  - a focus-scroll glitch in the featured carousel
+- Added:
+  - per-page titles, descriptions, canonical links, Open Graph and JSON-LD built only from real event data
+  - `noindex` on private pages
+  - `robots.txt`
+  - `GET /api/sitemap.xml`
+- Performance:
+  - admin pages are split out of the main bundle
+  - event images use `srcset` and `sizes`
+  - the home page makes one request fewer
+
+### Build and static checks
+
+| Check | Result |
+| --- | --- |
+| Backend `npm test` | 180/180 passed, 0 skipped (12 files, 8.79 s) |
+| Frontend `npm test` | 119/119 passed (11 files) |
+| `npm run lint` (Oxlint) | Exit code 0 |
+| `npm run build` | Exit code 0. Main JS 464.20 kB (145.01 kB gzip), down from 496.55 kB (151.84 kB gzip); CSS 47.89 kB (9.34 kB gzip); admin chunks about 44 kB; `dist/robots.txt` emitted |
+
+### Clean-up after the checks
+
+The 3 throwaway accounts and their 3 bookings were deleted, and the 2 seats held by the one confirmed booking were given back. Afterwards the development database had 1 user, 19 events and 0 bookings, and every event had all its seats available.

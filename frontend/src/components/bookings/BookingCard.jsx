@@ -38,11 +38,11 @@ export default function BookingCard({ booking, onViewDetails, onCancel }) {
           {eventEnded && !cancelled && <Badge>Event ended</Badge>}
         </div>
         <p className="mt-2.5 text-xs font-medium text-muted">{event.category}</p>
-        <h3 className="mt-0.5 text-lg leading-snug font-semibold break-words">
+        <h2 className="mt-0.5 text-lg leading-snug font-semibold break-words">
           <Link to={`/events/${event.id}`} className="hover:underline hover:underline-offset-4">
             {event.name}
           </Link>
-        </h3>
+        </h2>
         <p className="mt-1 text-sm">{formatDayAndTime(event.date)}</p>
         <p className="text-sm text-muted">
           {event.venue}, {event.city}

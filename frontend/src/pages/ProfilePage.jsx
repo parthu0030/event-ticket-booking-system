@@ -4,12 +4,12 @@ import PageHeader from '../components/layout/PageHeader.jsx';
 import Badge from '../components/ui/Badge.jsx';
 import Button from '../components/ui/Button.jsx';
 import useAuth from '../hooks/useAuth.js';
-import useDocumentTitle from '../hooks/useDocumentTitle.js';
+import usePageMeta from '../hooks/usePageMeta.js';
 import useLogout from '../hooks/useLogout.js';
 import { formatShortDate } from '../utils/format.js';
 
 export default function ProfilePage() {
-  useDocumentTitle('Profile');
+  usePageMeta({ title: 'Profile', noindex: true });
   const { user, isAdmin } = useAuth();
   const { logout: handleLogout, isLoggingOut } = useLogout();
 

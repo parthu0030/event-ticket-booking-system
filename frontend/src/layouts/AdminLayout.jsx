@@ -1,9 +1,10 @@
 import { Menu } from 'lucide-react';
-import { useState } from 'react';
+import { Suspense, useState } from 'react';
 import { Link, Outlet } from 'react-router';
 import AdminNav from '../components/admin/AdminNav.jsx';
 import ProfileMenu from '../components/layout/ProfileMenu.jsx';
 import Dialog from '../components/ui/Dialog.jsx';
+import Spinner from '../components/ui/Spinner.jsx';
 import useAuth from '../hooks/useAuth.js';
 
 function Brand() {
@@ -65,7 +66,10 @@ export default function AdminLayout() {
         </aside>
         <main id="admin-main" className="min-w-0 px-4 py-6 sm:px-6 lg:py-8">
           <div className="mx-auto max-w-7xl">
-            <Outlet />
+            {/* Each admin page is loaded on demand; the header and sidebar stay in place meanwhile. */}
+            <Suspense fallback={<Spinner label="Loading page" />}>
+              <Outlet />
+            </Suspense>
           </div>
         </main>
       </div>

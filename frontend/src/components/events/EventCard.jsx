@@ -10,11 +10,15 @@ import EventStatusBadge from './EventStatusBadge.jsx';
 // per row) and a small lift on hover.
 const VARIANTS = {
   poster: {
+    // Two per row on phones (about 62% of the screen in rails), up to four on wide screens.
+    sizes: '(min-width: 1280px) 300px, (min-width: 1024px) 25vw, (min-width: 768px) 34vw, (min-width: 640px) 50vw, 62vw',
     card: 'transition-colors hover:border-neutral-300',
     image: 'aspect-[4/5]',
     body: 'p-3 sm:p-4',
   },
   explore: {
+    // One per row on phones, two from 640 px, three beside the filters from 1280 px.
+    sizes: '(min-width: 1280px) 320px, (min-width: 640px) 50vw, 100vw',
     card: 'transition duration-200 hover:border-neutral-300 hover:shadow-card motion-safe:hover:-translate-y-0.5',
     image: 'aspect-[3/2] sm:aspect-[4/5]',
     body: 'p-4',
@@ -45,7 +49,8 @@ export default function EventCard({ event, variant = 'poster', className = '' })
           src={event.imageUrl}
           alt={event.name}
           category={event.category}
-          width={900}
+          width={960}
+          sizes={styles.sizes}
           className={`size-full transition-transform duration-500 group-hover:scale-[1.03] ${ended ? 'grayscale' : ''}`}
         />
         <EventStatusBadge event={event} className="absolute top-3 left-3" />

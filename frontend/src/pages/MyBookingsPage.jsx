@@ -14,7 +14,7 @@ import ErrorState from '../components/ui/ErrorState.jsx';
 import FilterChip from '../components/ui/FilterChip.jsx';
 import Skeleton from '../components/ui/Skeleton.jsx';
 import useAsync from '../hooks/useAsync.js';
-import useDocumentTitle from '../hooks/useDocumentTitle.js';
+import usePageMeta from '../hooks/usePageMeta.js';
 import useToast from '../hooks/useToast.js';
 import * as bookingService from '../services/bookingService.js';
 import {
@@ -52,7 +52,7 @@ function BookingsSkeleton() {
 }
 
 export default function MyBookingsPage() {
-  useDocumentTitle('My bookings');
+  usePageMeta({ title: 'My bookings', noindex: true });
   const showToast = useToast();
   const [searchParams, setSearchParams] = useSearchParams();
   const { filter, sort } = readBookingsState(searchParams);

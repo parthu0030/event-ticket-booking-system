@@ -71,10 +71,10 @@ export default function Footer() {
         {COLUMNS.map((column) => (
           <nav key={column.title} aria-label={column.title}>
             <h2 className="text-sm font-semibold">{column.title}</h2>
-            <ul className="mt-4 space-y-2.5">
+            <ul className="mt-3 space-y-1 sm:mt-4 sm:space-y-1.5">
               {column.links.filter(visible).map((link) => (
                 <li key={link.label}>
-                  <Link to={link.to} className="inline-block py-0.5 text-sm text-muted transition-colors hover:text-ink">
+                  <Link to={link.to} className="inline-block py-1.5 text-sm text-muted transition-colors hover:text-ink sm:py-1">
                     {link.label}
                   </Link>
                 </li>
@@ -88,14 +88,14 @@ export default function Footer() {
           <p>
             © {currentYear} Gather · Prices in Indian rupees (₹)
           </p>
-          <nav aria-label="Legal" className="flex gap-5">
-            <Link to="/terms" className="hover:text-ink">
+          <nav aria-label="Legal" className="-my-2 flex gap-5">
+            <Link to="/terms" className="py-2 hover:text-ink">
               Terms
             </Link>
-            <Link to="/privacy" className="hover:text-ink">
+            <Link to="/privacy" className="py-2 hover:text-ink">
               Privacy
             </Link>
-            <Link to="/contact" className="hover:text-ink">
+            <Link to="/contact" className="py-2 hover:text-ink">
               Contact
             </Link>
           </nav>

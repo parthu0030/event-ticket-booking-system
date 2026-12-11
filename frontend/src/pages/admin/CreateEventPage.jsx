@@ -2,12 +2,12 @@ import { useNavigate } from 'react-router';
 import EventForm from '../../components/admin/EventForm.jsx';
 import BackLink from '../../components/layout/BackLink.jsx';
 import useCity from '../../hooks/useCity.js';
-import useDocumentTitle from '../../hooks/useDocumentTitle.js';
+import usePageMeta from '../../hooks/usePageMeta.js';
 import useToast from '../../hooks/useToast.js';
 import * as eventService from '../../services/eventService.js';
 
 export default function CreateEventPage() {
-  useDocumentTitle('Create event');
+  usePageMeta({ title: 'Create event', noindex: true });
   const navigate = useNavigate();
   const showToast = useToast();
   const { refreshCities } = useCity();
