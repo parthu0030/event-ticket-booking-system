@@ -80,11 +80,6 @@ export function formToPayload(form) {
 
 const hasBudget = (preferences) => preferences.minBudgetInPaise != null || preferences.maxBudgetInPaise != null;
 
-export function hasPreferences(preferences) {
-  if (!preferences) return false;
-  return preferences.interests.length > 0 || Boolean(preferences.preferredCity) || hasBudget(preferences);
-}
-
 export function describeBudget(preferences) {
   const { minBudgetInPaise: min, maxBudgetInPaise: max } = preferences;
   if (min == null && max == null) return 'Any budget';

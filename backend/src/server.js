@@ -1,6 +1,10 @@
 import app from './app.js';
 import { prisma } from './config/database.js';
 import { env } from './config/env.js';
+import { createShutdown } from './utils/shutdown.js';
+
+// How long requests in flight get to finish after SIGINT/SIGTERM before the process exits anyway.
+const SHUTDOWN_TIMEOUT_MS = 10_000;
 
 const server = app.listen(env.PORT, (error) => {
   if (error) {
@@ -11,14 +15,7 @@ const server = app.listen(env.PORT, (error) => {
   console.log(`Gather API listening on http://localhost:${env.PORT} (${env.NODE_ENV})`);
 });
 
-function shutdown(signal) {
-  console.log(`${signal} received, shutting down`);
-
-  server.close(async () => {
-    await prisma.$disconnect();
-    process.exit(0);
-  });
-}
+const shutdown = createShutdown({ server, prisma, timeoutMs: SHUTDOWN_TIMEOUT_MS });
 
 process.on('SIGINT', () => shutdown('SIGINT'));
 process.on('SIGTERM', () => shutdown('SIGTERM'));

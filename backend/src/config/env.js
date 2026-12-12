@@ -2,13 +2,17 @@ import './loadEnv.js';
 import { z } from 'zod';
 import { DEFAULT_DATABASE_URL } from './databaseUrl.js';
 
+// The placeholder in .env.example. It is public, so tokens signed with it could be forged.
+const EXAMPLE_JWT_SECRET = 'replace-with-a-long-random-secret-of-at-least-32-characters';
+
 const envSchema = z.object({
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
   PORT: z.coerce.number().int().positive().default(4000),
   DATABASE_URL: z.string().min(1).default(DEFAULT_DATABASE_URL),
   JWT_SECRET: z
     .string({ error: 'JWT_SECRET is required. Copy .env.example to .env and set it.' })
-    .min(32, 'JWT_SECRET must be at least 32 characters long'),
+    .min(32, 'JWT_SECRET must be at least 32 characters long')
+    .refine((secret) => secret !== EXAMPLE_JWT_SECRET, 'JWT_SECRET is still the example value from .env.example. Set your own random value.'),
   JWT_EXPIRES_IN: z.string().min(1).default('1d'),
   CLIENT_URL: z.url().default('http://localhost:5173'),
   // SameSite policy of the session cookie. Keep "lax" when the frontend and API share a

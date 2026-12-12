@@ -16,9 +16,14 @@ const EMPTY_PREFERENCES = Object.freeze({
   onlyWithinBudget: false,
 });
 
-// Throws if the config could produce scores that are not "out of 100". Returns it otherwise.
+const SECTION_KEYS = ['bestMatches', 'interests', 'budget', 'city'];
+
+const isPositiveInteger = (value) => Number.isInteger(value) && value >= 1;
+
+// Throws if the config could produce scores that are not "out of 100", rank later events
+// above sooner ones, or build sections the For You page cannot show. Returns it otherwise.
 export function validateScoringConfig(config) {
-  const { weights, upcomingTiers } = config;
+  const { weights, upcomingTiers, sectionSizes, limit } = config;
 
   for (const key of WEIGHT_KEYS) {
     const weight = weights?.[key];
@@ -32,7 +37,12 @@ export function validateScoringConfig(config) {
     throw new Error(`Gather Match weights must add up to 100 (they add up to ${total})`);
   }
 
+  if (!Array.isArray(upcomingTiers) || upcomingTiers.length === 0) {
+    throw new Error('Gather Match needs at least one upcoming tier');
+  }
+
   let previousDays = 0;
+  let previousShare = 1;
   for (const tier of upcomingTiers) {
     if (!(tier.withinDays > previousDays)) {
       throw new Error('Gather Match upcoming tiers must be in increasing order of withinDays');
@@ -40,7 +50,21 @@ export function validateScoringConfig(config) {
     if (!(tier.share >= 0 && tier.share <= 1)) {
       throw new Error('Gather Match upcoming tier shares must be between 0 and 1');
     }
+    if (tier.share > previousShare) {
+      throw new Error('Gather Match upcoming tier shares must not grow: sooner events never earn less than later ones');
+    }
     previousDays = tier.withinDays;
+    previousShare = tier.share;
+  }
+
+  for (const key of SECTION_KEYS) {
+    if (!isPositiveInteger(sectionSizes?.[key])) {
+      throw new Error(`Gather Match section size "${key}" must be a whole number of 1 or more`);
+    }
+  }
+
+  if (!isPositiveInteger(limit)) {
+    throw new Error('Gather Match limit must be a whole number of 1 or more');
   }
 
   return config;
@@ -129,7 +153,7 @@ const emptySection = () => ({ eventIds: [], total: 0 });
 // section it qualifies for only. `total` counts every recommendation that matches the
 // section's preference, so the page can tell "none in your city" from "all shown above".
 function buildSections(recommendations, personalized, sizes) {
-  const sections = { bestMatches: emptySection(), interests: emptySection(), budget: emptySection(), city: emptySection() };
+  const sections = Object.fromEntries(SECTION_KEYS.map((key) => [key, emptySection()]));
   if (!personalized) return sections;
 
   const shown = new Set();

@@ -2,6 +2,8 @@
 
 Checked on 2026-12-11 against the running API and the development database. Every number below comes from a measurement or a command run during the audit. Nothing is estimated unless it says so.
 
+> **Historical record.** Bundle sizes, test counts and other figures below describe the project at the time of this audit. Later work, such as Gather Match (Prompt 14), changed some of them. The current results are in [test-report.md](test-report.md#final-run-for-submission).
+
 ## Contents
 
 - [How the audit was done](#how-the-audit-was-done)

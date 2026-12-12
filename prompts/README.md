@@ -45,7 +45,30 @@ The unredacted originals are not in the repository. They stay on the author's ma
 | Main | 2026-12-11 06:11:14 | 2026-12-11 14:11:14 |
 | Rate limiting (side) | 2026-12-11 13:13:27 | 2026-12-11 14:05:35 |
 
-The main session was still running when it was exported, part-way through Prompt 12. Its last prompt in the export is Prompt 12 itself. **The rest of the Prompt 12 work is not in this export.** That work produced the final README, the docs under `docs/`, the screenshots and this folder. To include it, export the session again once it has finished and apply the same redactions.
+The main session was still running when it was exported, part-way through Prompt 12. Its last prompt in the export is Prompt 12 itself. **The rest of the Prompt 12 work, and Prompts 13 to 16, are not in this export.** [Not yet exported](#not-yet-exported) lists them and explains how to add them.
+
+## Not yet exported
+
+The main session continued after it was exported. Everything below happened later **in the same session** (the desktop app session titled "Gather event ticket booking system", started 2026-12-11 06:11 UTC), so it is not in `01-gather-main-session.zip`:
+
+| Part | What it produced |
+| --- | --- |
+| The rest of Prompt 12 | The final README, the docs under `docs/`, screenshots 01–10 and this folder |
+| Prompt 13 | The final quality audit ([docs/final-quality-audit.md](../docs/final-quality-audit.md)) |
+| Prompt 14 | Gather Match |
+| Prompt 15 | The file inventory and technical report ([docs/project-file-report.md](../docs/project-file-report.md)) and the fixes it led to |
+| Prompt 16 | The final improvements: backend fixes, component tests, CI, the licence, screenshots 11–12 and documentation updates |
+
+No other session was used for this work. The rate-limiting side session has not changed since it was exported (its last record is still 2026-12-11 14:05:35 UTC), so it needs no new export.
+
+**How to add it.** Do this after Prompt 16 has finished, so that the export contains all of it.
+
+1. **Export the session.** In the Claude desktop app, open the session and choose **Export** from its menu, or ask Claude in that session to export it (the app's `export_transcript` tool does the same). The app writes a zip to your Downloads folder.
+2. **Unpack it** into a new, empty folder outside the repository.
+3. **Redact it exactly as before** ([Redactions](#redactions)): replace test passwords, your email address, the Claude account and organisation IDs, lines about unrelated local projects and the macOS username in paths. Leave out the `api-request*` records, `metadata.json`, `local-session-state.json` and the duplicate `<session-id>.jsonl`. Change nothing else.
+4. **Scan the result** before it goes anywhere public: for the real `JWT_SECRET` and `ADMIN_PASSWORD` values from `backend/.env`, for anything shaped like a JWT, and for API-key patterns (`sk-…`, `ghp_…`, `AKIA…`).
+5. **Add it as a new file**, for example `03-gather-main-session-to-prompt-16.zip`, with a `-prompts.md` extract like the others. Keep `01-gather-main-session.zip` unchanged: it is the original export. The new zip repeats its content and continues it. Check the new zip is under GitHub's 100 MB file limit.
+6. **Update this file**: the Files table, the conversation log, the dates covered and the redaction counts. Then update "My AI Usage" in the [main README](../README.md#my-ai-usage).
 
 ### Gaps
 

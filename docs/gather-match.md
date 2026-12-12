@@ -153,7 +153,14 @@ All numbers are in `backend/src/config/gatherMatch.js` (`DEFAULT_SCORING`):
 | `sectionSizes` | best 4, interests 8, budget 8, city 8 | Events per section |
 | `limit` | 50 | Most recommendations per request |
 
-`validateScoringConfig()` runs when the server starts. It rejects weights that are not whole numbers of 0 or more, weights that do not add up to 100, tiers that are not in increasing order of days, and shares outside 0–1. A mistuned config therefore stops the server instead of skewing scores. The engine also accepts a config per call, which the unit tests use to prove the weights really drive the scores.
+`validateScoringConfig()` runs when the server starts. It rejects:
+
+- weights that are not whole numbers of 0 or more, or that do not add up to 100;
+- a missing or empty list of upcoming tiers;
+- tiers that are not in increasing order of days, shares outside 0–1, and shares that grow for later events (a sooner event never earns less);
+- section sizes and a limit that are not whole numbers of 1 or more.
+
+A mistuned config therefore stops the server instead of skewing scores or breaking the For You page. The engine also accepts a config per call, which the unit tests use to prove the weights really drive the scores.
 
 ## API endpoints
 
@@ -233,13 +240,16 @@ After green, coverage showed three untested defensive branches. Three **verifica
 
 | Area | File | Tests |
 | --- | --- | --- |
-| Engine (unit): config validation and custom weights; each component's points; budget bounds (inclusive, one-sided, unset); upcoming tiers; reaching exactly 100; past, starting-now and sold-out exclusion; ranking and deterministic tie-breaks; strict versus soft budget; the relevance filter; no profile, null profile and incomplete profiles; duplicate input; sections never repeating an event; section totals; no mutation of input; the limit | `backend/tests/gatherMatch.test.js` | 32 |
+| Engine (unit): config validation and custom weights; each component's points; budget bounds (inclusive, one-sided, unset); upcoming tiers; reaching exactly 100; past, starting-now and sold-out exclusion; ranking and deterministic tie-breaks; strict versus soft budget; the relevance filter; no profile, null profile and incomplete profiles; duplicate input; sections never repeating an event; section totals; no mutation of input; the limit | `backend/tests/gatherMatch.test.js` | 36 |
 | Preferences API: 401 without a session; CSRF on cookie updates; defaults without a profile; saving and persisting interests, city and budget; updating and removing interests; PUT clearing fields left out; trimming the city; de-duplicating interests; budget-only profiles; equal bounds; invalid budgets (min > max, negative, fractional, text, too large); strict mode without a budget; unknown interests, non-list interests, bad cities, non-boolean flag; no account fields in responses; isolation between users (read, write with a forged `userId`, no `/users/:id` route); reset and idempotent reset; stored values that no longer fit the rules | `backend/tests/preferences.test.js` | 36 |
 | Recommendations API (integration): 401, not mistaken for an event id; ranking with persisted preferences on real database rows; events returned exactly as stored; an event created through the admin API appears at once; past and sold-out exclusion; strict budget; unpersonalised fallback; results change as soon as preferences change; each user's own preferences; the scoring description; sections without repeats; **existing** `/events/:id`, search and listing still work; **booking** a recommended event works and updates its seats; an event leaves the recommendations when its last seats are booked | `backend/tests/recommendations.test.js` | 14 |
-| Frontend logic: interests = categories; toggling; form ↔ API conversion (rupees ↔ paise, `0` kept as a real bound); validation mirroring the API; budget descriptions; city options keeping a saved city; score labels; section building (order, titles, empty states, hiding duplicates, unknown ids skipped) | `frontend/src/utils/gatherMatch.test.js` | 27 |
+| Frontend logic: interests = categories; toggling; form ↔ API conversion (rupees ↔ paise, `0` kept as a real bound); validation mirroring the API; budget descriptions; city options keeping a saved city; score labels; section building (order, titles, empty states, hiding duplicates, unknown ids skipped) | `frontend/src/utils/gatherMatch.test.js` | 26 |
+| Component: saving, loading, validation errors on the right field, the API's field errors, other failures, reset and skip in the preferences form | `frontend/src/components/match/PreferencesForm.test.jsx` | 9 |
 | Onboarding redirect fallback | `frontend/src/utils/authRedirect.test.js` | 2 new (10 in the file) |
 
-Coverage of the full backend suite: statements **96.19 %**, branches **93.67 %**, functions **96.24 %**, lines **96.44 %**. Every new backend file has 100 % line coverage.
+The counts in this table are current (2026-12-12). Prompt 16 added four configuration checks to the engine tests and the preferences form's component tests. It also removed the frontend's test for `hasPreferences`, a helper nothing used.
+
+Coverage of the full backend suite at the end of Prompt 14: statements **96.19 %**, branches **93.67 %**, functions **96.24 %**, lines **96.44 %**, with 100 % line coverage for every new backend file. The latest figures are in [test-report.md](test-report.md#final-run-for-submission).
 
 ### Checks against the running application (2026-12-11)
 
@@ -262,8 +272,8 @@ Coverage of the full backend suite: statements **96.19 %**, branches **93.67 %**
 - **City matching is exact** (ignoring case and spaces). "Bangalore" would not match "Bengaluru".
 - **No learning.** Rankings do not adapt to what the user books or views. This is deliberate (transparent, deterministic, no tracking), but it means the user must update preferences themselves.
 - **Ranking happens per request, in memory.** At most a few hundred upcoming events this is negligible. A much larger catalogue would need filtering in the query or caching.
-- **The main JavaScript bundle grew** from 464.20 kB to 485.81 kB (151.09 kB gzipped), 14 kB under Vite's 500 kB warning. `/for-you` could be loaded on demand, like the admin pages, if it grows further.
-- **No automated UI tests**, as for the rest of the frontend. The page was checked by hand in the browser, as described above.
+- **The main JavaScript bundle grew** from 464.20 kB to 485.81 kB (151.09 kB gzipped) in Prompt 14, 14 kB under Vite's 500 kB warning. On 2026-12-12, after Prompt 16, it is 486.15 kB (151.19 kB gzipped). `/for-you` could be loaded on demand, like the admin pages, if it grows further.
+- **Few automated UI tests.** The preferences form has component tests (jsdom, API mocked). The `/for-you` page itself was checked by hand in the browser, as described above, and is shown in screenshots 11–12.
 
 ## Files
 

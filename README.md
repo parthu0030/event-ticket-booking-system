@@ -4,10 +4,11 @@ Gather is a full-stack event ticket booking system built for the **Incubyte TDD 
 
 ![Gather homepage](screenshots/01-home.png)
 
-> **Status (verified locally on 2026-12-11):**
+> **Status (verified locally on 2026-12-12):**
 > - The REST API, SQLite database and React frontend are implemented and connected.
-> - **Backend:** 262/262 tests pass (Vitest + Supertest), 96.19 % statement coverage.
-> - **Frontend:** 148/148 logic tests pass; lint and production build succeed.
+> - **Backend:** 285/285 tests pass (Vitest + Supertest), 96.91 % statement coverage; lint is clean.
+> - **Frontend:** 147/147 logic tests and 27/27 component tests pass; lint and production build succeed.
+> - A GitHub Actions workflow runs the same checks on every push and pull request. Its steps were run locally from a fresh copy of the repository on Node.js 24 and 25.
 > - There is **no payment step**: a booking is confirmed as soon as the seats are reserved.
 > - The project runs locally and has not been deployed. Details: [docs/test-report.md](docs/test-report.md).
 
@@ -27,6 +28,7 @@ Gather is a full-stack event ticket booking system built for the **Incubyte TDD 
 - [Known limitations](#known-limitations)
 - [Documentation](#documentation)
 - [My AI Usage](#my-ai-usage)
+- [License](#license)
 
 ## Objectives
 
@@ -74,7 +76,7 @@ Gather Match is personalised event discovery at `/for-you` ("Events that match y
   | Upcoming | 10 / 6 / 3 | The event starts within 7 / 14 / 30 days |
   | Availability | 5 | The event has seats left (always true for a recommendation) |
 
-  Events matching none of the user's preferences are left out. Ties are broken by date, then name. The weights live in one validated config file (`backend/src/config/gatherMatch.js`).
+  Events matching none of the user's preferences are left out. Ties are broken by date, then name. The weights, the upcoming tiers, the section sizes and the result limit live in one config file (`backend/src/config/gatherMatch.js`), which the server validates when it starts.
 - **Every recommendation says why**, for example "Matches your interest in Music." and "Fits your budget." The score is shown as "71/100 match". The page explains how it is calculated and says it is a simple, rule-based score, **not** a prediction of how much the user will enjoy an event.
 - **Sections:** Best Matches, Based on Your Interests, Within Your Budget, Happening in Your City. An event appears in only one section, and a section with nothing to show says so.
 - **API:** `GET`, `PUT` and `DELETE /api/users/me/preferences` and `GET /api/events/recommendations`. All require sign-in and only ever use the signed-in user's own preferences.
@@ -91,8 +93,8 @@ Only what the project actually uses (from the `package.json` files):
 | **Backend** | Node.js (22.12 or newer), Express 5, Zod 4 for validation, `cors`. JavaScript (ES modules) |
 | **Database** | SQLite, a file database, through Prisma ORM 7 with the `@prisma/adapter-better-sqlite3` driver adapter, plus Prisma Migrate |
 | **Authentication** | `jsonwebtoken` (HS256 JWT), `bcrypt` password hashing, HttpOnly session cookie |
-| **Testing** | Vitest 4, Supertest 7, `@vitest/coverage-v8` (backend); Node's built-in `node:test` runner (frontend) |
-| **Development tools** | npm, Oxlint (frontend lint), Prisma CLI and Prisma Studio, `node --watch`, Git |
+| **Testing** | Vitest 4, Supertest 7, `@vitest/coverage-v8` (backend); Node's built-in `node:test` runner for logic, and Vitest 4 with jsdom and React Testing Library for components (frontend) |
+| **Development tools** | npm, Oxlint (backend and frontend lint), Prisma CLI and Prisma Studio, `node --watch`, Git, GitHub Actions (CI) |
 
 ## Architecture
 
@@ -111,13 +113,14 @@ flowchart LR
 - **Frontend.**
   - Pages (`src/pages`) use feature components and load data only through `src/services` (one Axios instance with `withCredentials`).
   - Auth, city and toast state live in React contexts.
-  - Route guards (`ProtectedRoute`, `AdminRoute`) only decide what to show. The API enforces every rule.
+  - Route guards (`ProtectedRoute`, `AdminRoute`, `GuestRoute`) only decide what to show. The API enforces every rule.
   - Business logic, such as filters and form models, lives in pure modules with unit tests.
 - **Backend.**
   - **Routes** map URLs to middleware and controllers.
   - **Middleware** authenticates (it verifies the JWT, then loads the user from the database), authorises by role, validates input with Zod, and checks the request origin for cookie requests that change data.
   - **Controllers** are a thin HTTP layer: they read the validated input, call one service and choose the status code.
-  - **Services** hold the business rules and all database access, including transactions and conditional updates. They throw `ApiError`, and one central error handler turns errors into JSON responses.
+  - **Services** hold the business rules and all database access, including transactions and conditional updates. They throw `ApiError`, and one central error handler turns errors into JSON responses. Database errors that no service translated get a safe fallback (409, 404 or 503) and never expose Prisma's own message.
+  - **Server.** `server.js` shuts down gracefully on SIGINT or SIGTERM: requests in flight may finish, then the database is disconnected. If that takes more than 10 seconds, the process exits with code 1 instead of hanging.
 - **Authentication flow.**
   1. Register or log in.
   2. The API sets a `gather_session` HttpOnly cookie holding a JWT whose only claim is the user ID.
@@ -206,7 +209,7 @@ Run the backend and the frontend in two terminals.
 **1. Clone the repository**
 
 ```bash
-git clone <repository-url> event-ticket-booking-system
+git clone https://github.com/parthu0030/event-ticket-booking-system.git
 cd event-ticket-booking-system
 ```
 
@@ -217,31 +220,49 @@ cd backend
 npm install
 ```
 
-**3. Configure backend environment variables.** Copy the template and set `JWT_SECRET` to a random value of at least 32 characters. The API refuses to start without one.
+**3. Configure backend environment variables.** Copy the template, then replace the `JWT_SECRET` placeholder in `.env` with a random value of at least 32 characters (the second command prints one). The API refuses to start without a secret, with one shorter than 32 characters, or with the placeholder from `.env.example`.
 
 ```bash
 cp .env.example .env
 node -e "console.log(require('node:crypto').randomBytes(48).toString('hex'))"
 ```
 
-See [`backend/.env.example`](backend/.env.example) for every variable: `PORT`, `DATABASE_URL`, `JWT_SECRET`, `JWT_EXPIRES_IN`, `CLIENT_URL`, `COOKIE_SAME_SITE`, and the `ADMIN_*` values. Never commit `.env`; it is git-ignored.
+| Variable | Default | Purpose |
+| --- | --- | --- |
+| `NODE_ENV` | `development` | `development`, `test` or `production`. In production the session cookie is also marked `Secure` |
+| `PORT` | `4000` | Port the API listens on |
+| `DATABASE_URL` | `file:./prisma/dev.db` | The SQLite file, relative to `backend/` |
+| `JWT_SECRET` | none: **required** | Signs session tokens. Use a long random value, keep it private, and use a different one in each environment |
+| `JWT_EXPIRES_IN` | `1d` | How long a session lasts (`1h`, `1d`, `7d`, …) |
+| `CLIENT_URL` | `http://localhost:5173` | The frontend's address. CORS allows only this origin, and cookie requests that change data must come from it |
+| `COOKIE_SAME_SITE` | `lax` | SameSite policy of the session cookie: `lax`, `strict` or `none`. Use `none` only when the frontend and the API are on different sites; the cookie is then sent over HTTPS only |
+| `ADMIN_NAME`, `ADMIN_EMAIL`, `ADMIN_PASSWORD` | `Gather Admin`, none, none | Read only by `npm run db:create-admin` (step 6) |
 
-**4 and 5. Set up the database and run the migrations.** This creates `prisma/dev.db` and applies both committed migrations:
+The values in `.env.example` are placeholders, not credentials. Never commit `.env`; it is git-ignored.
+
+**4 and 5. Set up the database and run the migrations.** This creates `prisma/dev.db` and applies the three committed migrations:
 
 ```bash
 npm run db:deploy
 npm run db:status        # optional: "Database schema is up to date!"
 ```
 
-**6. Create an admin account.** Set `ADMIN_NAME`, `ADMIN_EMAIL` and `ADMIN_PASSWORD` (8–72 characters) in `backend/.env`, then run:
+To change the schema during development, edit `prisma/schema.prisma` and run `npm run db:migrate`, which creates and applies a new migration. Never edit a migration that has already been applied.
 
-```bash
-npm run db:create-admin
-```
+**6. Create an admin account.** Public registration always creates customer accounts, so the first admin is created from the command line:
 
-If the email already exists, that account is promoted to `ADMIN` and its password is not changed.
+1. In `backend/.env`, set `ADMIN_EMAIL` and a strong `ADMIN_PASSWORD` of your own (8–72 characters). The script refuses the example password from `.env.example`.
+2. Run the script. It stores only a bcrypt hash of the password and never prints it.
 
-*Optional:* `npm run db:seed:demo` adds 19 fictional events whose codes start with `DEMO-`, with dates relative to today, so the interface has something to show. It never runs automatically, and the tests never use it.
+   ```bash
+   npm run db:create-admin
+   ```
+
+3. Delete the `ADMIN_PASSWORD` line from `backend/.env` afterwards. The script is only needed again to create or promote another admin.
+
+If the email already exists, that account is promoted to `ADMIN` and its password is not changed. The script loads the same configuration as the API, so it also needs the `JWT_SECRET` from step 3.
+
+*Optional:* `npm run db:seed:demo` adds 19 fictional events whose codes start with `DEMO-`, with dates relative to today, so the interface has something to show. Running it again updates the same 19 events instead of adding copies. It never runs automatically, and the tests never use it.
 
 **7. Start the backend.** The API runs on http://localhost:4000. Check http://localhost:4000/api/health.
 
@@ -276,13 +297,16 @@ npm run dev
 cd backend
 npm test
 npm run test:coverage    # optional, with a coverage report
+npm run lint
 ```
 
 **12. Run the frontend tests and lint**
 
 ```bash
 cd frontend
-npm test
+npm test                 # logic tests (node:test), then component tests (Vitest + jsdom)
+npm run test:unit        # logic tests only
+npm run test:components  # component tests only
 npm run lint
 ```
 
@@ -296,6 +320,8 @@ npm run preview          # optional: serve the build locally
 
 The backend has no build step (it is plain Node.js). Start it with `npm start`, with `NODE_ENV=production` and `CLIENT_URL` set to the frontend's address.
 
+**Continuous integration.** [`.github/workflows/ci.yml`](.github/workflows/ci.yml) runs on every push and pull request, on Node.js 22 and 24. For the backend it runs `npm ci`, lint, `prisma validate` and the tests; for the frontend, `npm ci`, the tests, lint and the production build. Lint runs with `--deny-warnings` there, so any finding fails the run. No secrets are needed.
+
 ## API documentation
 
 Base URL: `http://localhost:4000/api`.
@@ -304,6 +330,7 @@ Base URL: `http://localhost:4000/api`.
 - Money is in paise.
 - **Auth** means a valid session cookie or `Authorization: Bearer <jwt>`. Without it the API answers 401.
 - A cookie request that changes data must come from `CLIENT_URL`, or it gets 403 `Request origin not allowed`.
+- A database error that no service handled gets a generic answer: 409 for a duplicate or conflicting record or a write conflict, 404 for a record that no longer exists, 503 when the database is busy or cannot be reached. Prisma's own message is never sent.
 
 | Method | Endpoint | Auth | Role | Request body | Success | Important errors |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -323,19 +350,21 @@ Base URL: `http://localhost:4000/api`.
 | DELETE | `/api/users/me/preferences` | Yes | Any signed-in user | — | 200 `Preferences reset` | 401; 403 origin |
 | GET | `/api/events/recommendations` | Yes | Any signed-in user | — | 200 `{ personalized, preferences, scoring, recommendations, sections }` | 401 |
 
-Also available:
-- `POST /api/auth/logout`
-- `GET /api/auth/me`
-- `GET /api/events/cities`
-- `GET /api/events/:id`
-- `GET /api/health`
-- `GET /api/sitemap.xml`
+| POST | `/api/auth/logout` | No | — | — | 200 `Logged out`; clears the session cookie | 403 origin (when the cookie is sent from another origin) |
+| GET | `/api/auth/me` | Yes | Any signed-in user | — | 200 the current user | 401 |
+| GET | `/api/events/cities` | No | — | — | 200 the cities with upcoming events, alphabetically | — |
+| GET | `/api/events/:id` | No | — | — | 200 one event (past events included) | 404 `Event not found` |
+| GET | `/api/health` | No | — | — | 200 API and database status | 503 `Database is unavailable` |
+| GET | `/api/sitemap.xml` | No | — | — | 200 XML sitemap of the public pages and upcoming events | — |
 
 Every endpoint, with real request and response examples: [docs/api-documentation.md](docs/api-documentation.md).
 
 ## Screenshots
 
-Captured on 2026-12-11 from the running application with headless Google Chrome, at 1440 × 900 (desktop) and 390 × 844 (mobile). The events are the opt-in demo data (`npm run db:seed:demo`). The signed-in screenshots use a throwaway account that was registered through the API, made 3 real bookings (one then cancelled) and was promoted to admin. The account and its bookings were deleted afterwards.
+Captured from the running application with headless Google Chrome, at 1440 × 900 (desktop) and 390 × 844 (mobile). The events are the opt-in demo data (`npm run db:seed:demo`).
+
+- **Screenshots 01–10 (2026-12-11).** The signed-in screenshots use a throwaway account that was registered through the API, made 3 real bookings (one then cancelled) and was promoted to admin. The account and its bookings were deleted afterwards.
+- **Screenshots 11–12 (2026-12-12).** A throwaway account, registered through the API from the browser, saved real Gather Match preferences: Music and Comedy, Mumbai, ₹0–₹1,000. The scores and reasons shown are the API's actual output for those preferences. The account and its preferences were deleted afterwards, and the database's row counts were checked to be back to what they were before.
 
 | | |
 | --- | --- |
@@ -344,6 +373,7 @@ Captured on 2026-12-11 from the running application with headless Google Chrome,
 | **Create an account**<br/>![Registration](screenshots/05-register.png) | **My bookings**<br/>![My bookings](screenshots/06-my-bookings.png) |
 | **Admin dashboard**<br/>![Admin dashboard](screenshots/07-admin-dashboard.png) | **Event management**<br/>![Manage events](screenshots/08-admin-manage-events.png) |
 | **Mobile homepage**<br/><img src="screenshots/09-home-mobile.png" alt="Mobile homepage" width="300"> | **Mobile event details with the booking bar**<br/><img src="screenshots/10-event-details-mobile.png" alt="Mobile event details" width="300"> |
+| **Gather Match: saved preferences**<br/>![Gather Match page with saved preferences](screenshots/11-for-you.png) | **Gather Match: best matches, with scores and reasons**<br/>![Gather Match best matches](screenshots/12-for-you-matches.png) |
 
 ## Project structure
 
@@ -362,19 +392,20 @@ event-ticket-booking-system/
 │   │   ├── validators/            Zod schemas
 │   │   ├── controllers/           thin HTTP layer
 │   │   ├── services/              business rules, transactions
-│   │   ├── utils/                 ApiError, JWT, session cookie, Prisma errors, sitemap, Gather Match engine
+│   │   ├── utils/                 ApiError, JWT, session cookie, Prisma errors, sitemap, Gather Match engine, shutdown
 │   │   ├── app.js                 Express app (used by the tests)
 │   │   └── server.js              starts the HTTP server
-│   ├── tests/                     15 Vitest + Supertest files, setup, helpers
+│   ├── tests/                     18 Vitest files (most with Supertest), setup, helpers
 │   ├── .env.example
+│   ├── .oxlintrc.json             lint rules
 │   ├── package.json
 │   ├── prisma.config.js
 │   └── vitest.config.js
 ├── frontend/
 │   ├── src/
-│   │   ├── pages/                 Home, Explore, Event details, For You, Login, Register, My bookings, Profile, info pages, 404
+│   │   ├── pages/                 Home, Explore, Event details (+ test), For You, Login, Register, My bookings, Profile, info pages, 404
 │   │   │   └── admin/             Overview, Manage events, Create event, Edit event
-│   │   ├── components/            admin, bookings, events, explore, layout, match, routing, search, ui
+│   │   ├── components/            admin, bookings, events, explore, layout, match, routing, search, ui (+ *.test.jsx)
 │   │   ├── layouts/               Main, Auth, Admin
 │   │   ├── context/               Auth, City, Toast providers
 │   │   ├── hooks/                 useAsync, usePageMeta, useAuth, …
@@ -385,25 +416,35 @@ event-ticket-booking-system/
 │   ├── index.html
 │   ├── .env.example
 │   ├── package.json
-│   └── vite.config.js             also generates robots.txt
-├── docs/                          architecture, API, database, Gather Match, testing, TDD, UI/UX audit, submission checklist
+│   ├── vite.config.js             also generates robots.txt
+│   ├── vitest.config.js           component tests (jsdom)
+│   └── vitest.setup.js            stand-ins for browser APIs jsdom lacks
+├── .github/workflows/ci.yml       GitHub Actions: lint, tests, build
+├── docs/                          architecture, API, database, Gather Match, testing, TDD, audits, file report, submission checklist
 ├── prompts/                       AI conversation history
 ├── screenshots/                   real screenshots of the running app
 ├── .gitignore
+├── LICENSE                        Apache License 2.0
 └── README.md
 ```
 
 ## Testing
 
-| Suite | Framework | Command | Result (2026-12-11) |
+| Suite | Framework | Command | Result (2026-12-12) |
 | --- | --- | --- | --- |
-| Backend API and engine | Vitest 4 + Supertest, real SQLite test database | `cd backend && npm test` | **262 passed, 0 failed, 0 skipped**, 15 files |
-| Backend coverage | `@vitest/coverage-v8` | `cd backend && npm run test:coverage` | Statements 96.19 %, branches 93.67 %, functions 96.24 %, lines 96.44 % |
-| Frontend logic (unit) | `node:test` | `cd frontend && npm test` | **148 passed, 0 failed, 0 skipped**, 12 files |
-| Frontend lint and build | Oxlint, Vite | `npm run lint`, `npm run build` | Both exit 0 |
+| Backend API and engine | Vitest 4 + Supertest, real SQLite test database | `cd backend && npm test` | **285 passed, 0 failed, 0 skipped**, 18 files |
+| Backend coverage | `@vitest/coverage-v8` | `cd backend && npm run test:coverage` | Statements 96.91 %, branches 94.25 %, functions 97.84 %, lines 97.19 % |
+| Frontend logic (unit) | `node:test` | `cd frontend && npm run test:unit` | **147 passed, 0 failed, 0 skipped**, 12 files |
+| Frontend components | Vitest 4, jsdom, React Testing Library | `cd frontend && npm run test:components` | **27 passed, 0 failed, 0 skipped**, 3 files |
+| Lint | Oxlint | `npm run lint` in `backend/` and in `frontend/` | No findings in either app, also with `--deny-warnings` |
+| Frontend build | Vite | `cd frontend && npm run build` | Exit 0 |
+| Dependency audit | `npm audit` | in `backend/` and in `frontend/` | 0 vulnerabilities in either app |
+
+`npm test` in `frontend/` runs both frontend suites. The same commands run in CI ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)).
 
 - **Integration tests** send real HTTP requests to the Express app in-process and check both the response and what was stored in the database. `test.db` is rebuilt from the migrations for each run and emptied before every test. A guard stops the run if any other database is configured.
-- **Unit tests** cover the frontend's pure logic: filters, sorting, form models, redirects, page metadata. Pages were checked by hand in a browser against the running API; there are no automated UI tests.
+- **Unit tests** cover the frontend's pure logic: filters, sorting, form models, redirects, page metadata.
+- **Component tests** render real components in jsdom with the API services mocked: the booking flow on the event page, managing Gather Match preferences, and the three route guards. They were written after the components, not test-first. Each was checked by breaking the component on purpose (seven separate changes) and seeing a test fail every time. Pages were also checked by hand in a browser against the running API. There are no end-to-end browser tests.
 - **Key business rules covered:**
   - duplicate event codes
   - invalid ticket quantities
@@ -417,7 +458,10 @@ event-ticket-booking-system/
   - exact seat restoration
   - transaction rollback
   - persistence across processes
-  - Gather Match: preference validation and ownership, every scoring signal, ranking order, past and sold-out events excluded, no repeats across sections
+  - Gather Match: preference validation and ownership, every scoring signal, ranking order, past and sold-out events excluded, no repeats across sections, configuration validation
+  - database errors that no service handled, mapped to safe responses
+  - graceful shutdown, with a time limit
+  - refusing the example `JWT_SECRET` and admin password from `.env.example`
 
   Each rule is matched to its test names in [docs/test-report.md](docs/test-report.md#key-business-rules-and-the-tests-that-cover-them).
 - **TDD workflow.** For each backend rule:
@@ -442,7 +486,8 @@ More: [docs/testing-strategy.md](docs/testing-strategy.md).
 - **SQLite only.** Concurrency safety comes from conditional updates and SQLite's serialised writes, and it is tested under that model only.
 - **Client-side rendering only.** Search engines that run JavaScript see per-page metadata. Link-preview bots see only the defaults ([docs/ui-ux-audit.md](docs/ui-ux-audit.md#limits-of-client-side-rendering)).
 - **Gather Match is rule-based and limited to existing event data.** Five interests suggested in the brief (such as Photography or Travel) are not offered because no event category matches them, and there is no "event type" preference because events have no type field. City matching is exact, so "Bangalore" does not match "Bengaluru". Rankings do not learn from bookings or views. Details: [docs/gather-match.md](docs/gather-match.md#known-limitations).
-- **Not deployed.** Verified locally only. There is no hosting or CI configuration.
+- **Limited automated UI tests.** Component tests cover booking, preferences and the route guards. The other pages are checked by hand, and there are no end-to-end browser tests.
+- **Not deployed.** Verified locally only; there is no hosting configuration. CI (GitHub Actions) checks every push and pull request but deploys nothing.
 
 ## Documentation
 
@@ -458,6 +503,7 @@ More: [docs/testing-strategy.md](docs/testing-strategy.md).
 | [docs/ui-ux-audit.md](docs/ui-ux-audit.md) | Responsive, accessibility, SEO and performance review |
 | [docs/submission-checklist.md](docs/submission-checklist.md) | Each assessment requirement and how it was verified |
 | [docs/final-quality-audit.md](docs/final-quality-audit.md) | Final audit: every check run, every issue found, and what was done about it |
+| [docs/project-file-report.md](docs/project-file-report.md) | Every file in the repository: purpose, status, dependencies and issues, with the follow-up work |
 | [backend/README.md](backend/README.md), [frontend/README.md](frontend/README.md) | Per-app details |
 
 ## My AI Usage
@@ -486,7 +532,11 @@ More: [docs/testing-strategy.md](docs/testing-strategy.md).
   8. The admin dashboard.
   9. A TDD verification and backend quality audit.
   10. A UI/UX, accessibility, SEO and performance audit.
-  11. This final documentation and submission review.
+  11. The final documentation and submission review (Prompt 12).
+  12. A final quality audit (Prompt 13).
+  13. Gather Match, personalised event recommendations (Prompt 14).
+  14. A file-by-file inventory and technical report of the repository (Prompt 15).
+  15. Final improvements for submission (Prompt 16): the fixes the report recommended, component tests, CI, documentation and a licence.
 - Claude Code planned each phase, wrote the tests and then the code, ran the test suites, linter and builds, checked the app in a browser against the running API, and wrote the documentation.
 - I asked for a commit at the end of each phase. Every commit carries a `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>` trailer.
 
@@ -494,9 +544,11 @@ More: [docs/testing-strategy.md](docs/testing-strategy.md).
 
 - Most of the code, tests, documentation and screenshot capture in this repository were written by Claude Code following my prompts. I do not claim to have written it independently.
 - The conversations are in [`prompts/`](prompts/README.md), with every prompt, response, command and test output:
-  - the main Claude Code session, from the first prompt to the start of Prompt 12 (it was exported while Prompt 12 was still running, so the rest of that work is not in it yet);
+  - the main Claude Code session, from the first prompt to the start of Prompt 12. It was exported while Prompt 12 was still running. **The rest of Prompt 12 and Prompts 13–16 took place later in the same session and are not in the export yet** ([prompts/README.md](prompts/README.md#not-yet-exported) says how to add them);
   - a side session that wrote rate limiting, which was not merged.
 - The exports are redacted only for test passwords, my email address, account IDs and lines about my other, unrelated local projects. [prompts/README.md](prompts/README.md#redactions) lists and counts every redaction.
+
+> ✍️ **To do by me before submission:** export the main session again now that Prompt 16 is finished, redact it the same way and add it to `prompts/` (steps in [prompts/README.md](prompts/README.md#not-yet-exported)).
 
 > ✍️ **To confirm by me before submission:** whether I used any other AI tool for this project, for example to draft the prompts. My prompts are numbered 02, 04, 05 and 07 to 12, and no prompt 03 or 06 appears in the Claude Code sessions. If another tool was used, name it above and add its conversation to `prompts/`.
 
@@ -510,6 +562,8 @@ More: [docs/testing-strategy.md](docs/testing-strategy.md).
   - a 500 error instead of 404 for events deleted mid-request.
 - **Browser checks against the running API** were done for every phase, with throwaway accounts that were deleted afterwards.
 - **A UI/UX audit (Prompt 11)** measured layout, contrast and touch targets at six screen widths.
+- **A final quality audit (Prompt 13) and a file-by-file inventory (Prompt 15)** re-checked the whole repository. Prompt 16 then addressed the inventory's recommendations, with each backend change written test-first: dead code removed, stricter Gather Match configuration checks, central handling of database errors, a shutdown time limit, and refusal of the example secrets from `.env.example`.
+- **Component tests (Prompt 16)** were written after the components. To show they can fail, each component was broken on purpose (seven separate changes), and a test failed every time.
 
 > ✍️ **To complete by me before submission:** describe what I personally reviewed: which files or features I read and questioned, what I ran myself, and any decisions where I changed or rejected what the AI proposed.
 
@@ -519,8 +573,13 @@ More: [docs/testing-strategy.md](docs/testing-strategy.md).
   - the security rules (HttpOnly cookies, no admin self-registration, ownership checked on the server);
   - honesty rules (no fake data, results, screenshots or conversation history).
 - I decided when each phase was complete and asked for it to be committed.
+- I chose the project's licence, the Apache License 2.0.
 - I asked for the TDD audit and the final submission review to check the project against the assessment.
 
 **What I learned**
 
 > ✍️ **To complete by me before submission:** a few sentences in my own words, for example about writing tests before code, conditional updates for concurrency, cookie-based sessions, or working with an AI assistant.
+
+## License
+
+Gather is licensed under the [Apache License 2.0](LICENSE). Copyright 2026 Parth Panchal.

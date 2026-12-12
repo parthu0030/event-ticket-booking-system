@@ -8,6 +8,8 @@ Every example response below was captured from the real API on 2026-12-11 (the s
 
 **Gather Match (added in Prompt 14, 2026-12-11):** four more endpoints, [described below](#gather-match), bring the total to 21. Their examples were captured the same way, from the real Express app run in-process, but against a throwaway SQLite file that was deleted afterwards. The records shown ("Asha Rao", "Docs Example Jazz Night", "Docs Example Hack Day") were created for that capture. All backend tests, now 262, pass. The algorithm behind the scores is explained in [gather-match.md](gather-match.md).
 
+**Final improvements (Prompt 16, 2026-12-12):** no endpoint was added or changed. The error handler gained the database fallbacks in [Common error responses](#common-error-responses). All 285 backend tests pass.
+
 ## Contents
 
 - [Conventions](#conventions)
@@ -80,8 +82,14 @@ For 5xx errors the message is generic. The underlying cause is logged on the ser
 | 403 | A request that changes data carries the session cookie but does not come from `CLIENT_URL` | `Request origin not allowed` |
 | 404 | No route matches the method and path | `Route not found: GET /api/unknown` |
 | 413 | The request body is larger than 100 kb | `request entity too large` |
+| 409 | A database conflict no service handled: a duplicate unique value, a foreign-key conflict | `A record with the same unique details already exists`, `This change conflicts with related records` |
+| 409 | A database write conflict (retry) | `The request clashed with another change. Please try again.` |
+| 404 | The record to change no longer exists, and no service handled it | `The requested record was not found` |
 | 500 | Unexpected server error | `Internal server error` |
+| 503 | The database is busy or cannot be reached (any endpoint) | `The database is temporarily unavailable. Please try again.` |
 | 503 | The database cannot be reached (health check) | `Database is unavailable` |
+
+The 409, 404 and 503 database rows are a safety net (`backend/src/utils/prismaErrors.js`, covered by `tests/errorHandler.test.js`). Endpoints that expect these errors answer with their own, more specific message, listed under each endpoint below. Prisma's own error text, which can name tables, columns and values, is never sent.
 
 ## Authentication and roles
 

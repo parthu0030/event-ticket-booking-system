@@ -6,20 +6,21 @@ This document describes how Gather is tested and why. Results are in [test-repor
 
 1. **Prove the business rules**, especially the ones that touch money and seats: no overselling, exact seat restoration, ownership, and closed bookings for past events.
 2. **Test through the real HTTP API and a real database**, so routing, validation, authentication, transactions and constraints are all exercised together.
-3. **Write the test first** for every backend rule and every piece of frontend logic (see [tdd-evidence.md](tdd-evidence.md)).
+3. **Write the test first** for every backend rule and every piece of frontend logic (see [tdd-evidence.md](tdd-evidence.md)). The frontend component tests are the exception: they were added after the components (see below).
 4. **Never touch development data.** Tests run on their own database file.
 
 ## Test levels
 
 | Level | What | Tool | Where | Count |
 | --- | --- | --- | --- | --- |
-| API integration | HTTP requests to the Express app in-process, against a real SQLite file, checking responses **and** what is stored | Vitest 4 + Supertest 7 | `backend/tests/*.test.js` | 15 files, 262 tests |
-| Process-level | Scripts and data read back by a separate Node process: `db:create-admin`, persistence across processes | Vitest + `child_process` | `createAdmin.test.js`, `persistence.test.js` | Part of the 262 |
-| Unit (Gather Match engine) | The scoring and ranking function, called directly with a fixed `now` and hand-built events | Vitest | `gatherMatch.test.js` | Part of the 262 (32 tests) |
-| Unit (frontend logic) | Pure functions: filters, sorting, form models, redirects, metadata, `robots.txt`, image candidates, Gather Match preferences and sections | Node's built-in `node:test` (no extra dependency) | `frontend/src/**/*.test.js` | 12 files, 148 tests |
+| API integration | HTTP requests to the Express app in-process, against a real SQLite file, checking responses **and** what is stored | Vitest 4 + Supertest 7 | `backend/tests/*.test.js` | 18 files, 285 tests |
+| Process-level | Scripts, configuration and data checked in a separate Node process: `db:create-admin`, loading the environment configuration, persistence across processes | Vitest + `child_process` | `createAdmin.test.js`, `env.test.js`, `persistence.test.js` | Part of the 285 |
+| Unit (backend) | Called directly: the Gather Match engine with a fixed `now` and hand-built events; the error handler on a minimal Express app; graceful shutdown with stand-in server, database and timers | Vitest | `gatherMatch.test.js`, `errorHandler.test.js`, `shutdown.test.js` | Part of the 285 (36 + 10 + 6) |
+| Unit (frontend logic) | Pure functions: filters, sorting, form models, redirects, metadata, `robots.txt`, image candidates, Gather Match preferences and sections | Node's built-in `node:test` (no extra dependency) | `frontend/src/**/*.test.js` | 12 files, 147 tests |
+| Component (frontend) | React components rendered in jsdom with the API services mocked: the booking flow on the event page, the Gather Match preferences form, the route guards | Vitest 4, jsdom, React Testing Library | `frontend/src/**/*.test.jsx` | 3 files, 27 tests |
 | Manual UI checks | Pages, flows, responsive layout and accessibility in a browser against the running API | Browser | Recorded per phase in [test-report.md](test-report.md) and [ui-ux-audit.md](ui-ux-audit.md) | — |
 
-Most backend tests go through the HTTP API. A few test helpers directly: cookie options and parsing (`sessionCookie.test.js`), the test-database guard (`testDatabase.test.js`) and the sitemap XML builder (`sitemap.test.js`).
+Most backend tests go through the HTTP API. A few test helpers directly: cookie options and parsing (`sessionCookie.test.js`), the test-database guard (`testDatabase.test.js`), the sitemap XML builder (`sitemap.test.js`), the error handler (`errorHandler.test.js`) and graceful shutdown (`shutdown.test.js`).
 
 The database is not mocked. The services are thin over Prisma, and their important behaviour (transactions, conditional updates, constraint errors) only shows up against a real database. The one exception is the rollback tests, which use `vi.spyOn` to make a single Prisma call fail.
 
@@ -49,8 +50,15 @@ The database is not mocked. The services are thin over Prisma, and their importa
   - Page metadata and structured data: `utils/seo.js`
   - `robots.txt`: `utils/robots.js`
   - Image candidates and time formatting: `utils/events.js`, `utils/format.js`
-- `npm test` runs `node --test`, which finds every `*.test.js` file. There are no extra dependencies and no DOM.
-- Components and pages are verified by hand in a browser at the widths listed in [ui-ux-audit.md](ui-ux-audit.md). No browser-automation framework was added.
+- `npm run test:unit` runs `node --test`, which finds every `*.test.js` file. These tests need no extra dependencies and no DOM.
+- `npm run test:components` runs Vitest (`vitest.config.js`) on every `*.test.jsx` file, in jsdom:
+  - Components are rendered with React Testing Library inside the real context providers (auth, toast, city) and a `MemoryRouter`. Each test gives the providers the state it needs.
+  - The API service modules are replaced with `vi.mock`, so no request leaves the test. The rules themselves are enforced, and tested, in the API.
+  - Queries use roles and labels, the way a user finds controls, and assertions check what is shown and what is sent to the service.
+  - `vitest.setup.js` unmounts after each test and adds stand-ins for two browser features jsdom lacks: `<dialog>`'s `showModal()` and `close()`, and `ResizeObserver`.
+  - These tests were written after the components. Each was checked by breaking the component on purpose and watching a test fail ([test-report.md](test-report.md#phase-16-final-improvements)).
+- `npm test` runs both. `src/index.css` tells Tailwind to ignore test files, so words in them never add CSS to the build.
+- Other components and pages are verified by hand in a browser at the widths listed in [ui-ux-audit.md](ui-ux-audit.md). No end-to-end browser framework was added.
 
 ## Writing a test
 
@@ -68,16 +76,21 @@ npm run test:coverage     # same run with coverage (report in backend/coverage/)
 npm run test:watch        # re-run on change while developing
 
 cd frontend
-npm test                  # frontend logic tests (node --test)
+npm test                  # logic tests, then component tests
+npm run test:unit         # logic tests only (node --test)
+npm run test:components   # component tests only (Vitest + jsdom)
 npm run lint              # Oxlint
 npm run build             # production build
 ```
+
+`npm run lint` (Oxlint) also works in `backend/`. CI ([`.github/workflows/ci.yml`](../.github/workflows/ci.yml)) runs the tests, lint (with `--deny-warnings`), `prisma validate` and the build on every push and pull request.
 
 ## What is deliberately not automated
 
 | Area | Why | How it is checked instead |
 | --- | --- | --- |
-| React components and pages | Adding a UI-testing stack (jsdom, Testing Library, Playwright) was out of scope, and the assessment's rules sit in the API | Manual browser checks per phase, plus the pure-logic unit tests |
-| Frontend coverage | `node --test` is not configured to measure coverage | — |
+| Most React components and pages | Component tests cover the three flows that carry rules: booking, preferences and route guards. The rest is presentation, and the assessment's rules sit in the API | Manual browser checks per phase, plus the pure-logic unit tests |
+| End-to-end browser tests | No Playwright or similar was added; jsdom does no layout and has no real `<dialog>` | Manual checks in a real browser |
+| Frontend coverage | Neither test runner is configured to measure coverage | — |
 | Other databases | The project uses SQLite only | The concurrency tests prove the conditional updates under SQLite's write model |
-| `server.js` | It only starts the HTTP server; the tests use the app in-process | Starting the API with `npm run dev` and calling `GET /api/health` |
+| `server.js` | It only starts the HTTP server and wires up shutdown; the tests use the app in-process. The shutdown logic itself is in `utils/shutdown.js`, which is unit-tested | Starting the API, calling `GET /api/health` and sending `SIGTERM` ([test-report.md](test-report.md#phase-16-final-improvements)) |

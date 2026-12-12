@@ -2,7 +2,7 @@
 
 React + Vite client for the Gather event ticket booking system.
 
-> **Status:** implemented and connected to the real API. Every page loads its data from the backend: there is no hard-coded or mock event data in the app. Oxlint reports no warnings, the production build passes, and the main flows were checked in the browser (see [docs/test-report.md](../docs/test-report.md#phase-4-frontend-verification)). 148 unit tests (`npm test`, all passing on 2026-12-11) cover the pure logic: the Explore and My bookings filters and sorting, the cancellation rule, the post-login redirect, the registration rules, the admin event list and form, page metadata, `robots.txt`, image sizes, and the Gather Match preference form and sections ([docs/gather-match.md](../docs/gather-match.md)). Pages and components were checked by hand; see [docs/ui-ux-audit.md](../docs/ui-ux-audit.md).
+> **Status:** implemented and connected to the real API. Every page loads its data from the backend: there is no hard-coded or mock event data in the app. Oxlint reports no warnings, the production build passes, and the main flows were checked in the browser (see [docs/test-report.md](../docs/test-report.md#phase-4-frontend-verification)). 147 unit tests (`npm run test:unit`, all passing on 2026-12-12) cover the pure logic: the Explore and My bookings filters and sorting, the cancellation rule, the post-login redirect, the registration rules, the admin event list and form, page metadata, `robots.txt`, image sizes, and the Gather Match preference form and sections ([docs/gather-match.md](../docs/gather-match.md)). 27 component tests (`npm run test:components`) render the booking flow, the Gather Match preferences form and the route guards in jsdom, with the API services mocked. Other pages and components were checked by hand; see [docs/ui-ux-audit.md](../docs/ui-ux-audit.md).
 
 ## Requirements
 
@@ -29,7 +29,9 @@ The dev server uses `strictPort`. If port 5173 is busy it stops with an error in
 | `npm run build` | Production build to `dist/` |
 | `npm run preview` | Serve the production build |
 | `npm run lint` | Lint with Oxlint |
-| `npm test` | Unit tests for the Explore and My bookings filter and sort logic, the cancellation rule, the post-login redirect, page metadata and structured data, `robots.txt` and responsive image candidates (Node's built-in test runner, no extra dependencies) |
+| `npm test` | Both test suites below, one after the other |
+| `npm run test:unit` | Unit tests (`*.test.js`) for the Explore and My bookings filter and sort logic, the cancellation rule, the post-login redirect, the registration and admin form rules, page metadata and structured data, `robots.txt`, responsive image candidates and the Gather Match form model (Node's built-in test runner) |
+| `npm run test:components` | Component tests (`*.test.jsx`) for the booking flow on the event page, the Gather Match preferences form and the route guards (Vitest with jsdom and React Testing Library, `vitest.config.js`; the API services are mocked) |
 
 ## Environment variables
 
@@ -202,19 +204,22 @@ frontend/
 │   │   │                       BookingPanel, MobileBookingBar, QuantitySelector, AvailabilityMeter, BookingConfirmationDialog
 │   │   ├── bookings/           BookingCard, BookingDetailsDialog, CancelBookingDialog, BookingStatusBadge
 │   │   ├── admin/              AdminNav, EventForm (+ eventFormModel.js), EventsTable (table and phone cards), StatCard, AddSeatsDialog, DeleteEventDialog
-│   │   ├── match/              Gather Match: PreferencesForm, PreferenceSummary, MatchCollage, MatchPromo (homepage band)
-│   │   └── routing/            ProtectedRoute, AdminRoute, GuestRoute
+│   │   ├── match/              Gather Match: PreferencesForm (+ PreferencesForm.test.jsx), PreferenceSummary, MatchCollage, MatchPromo (homepage band)
+│   │   └── routing/            ProtectedRoute, AdminRoute, GuestRoute (+ routeGuards.test.jsx)
 │   ├── context/                AuthProvider, CityProvider, ToastProvider
 │   ├── hooks/                  useAuth, useCity, useToast, useAsync, usePageMeta (title, meta tags, JSON-LD), useLogout
 │   ├── layouts/                MainLayout, AuthLayout, AdminLayout
-│   ├── pages/                  Route-level pages (admin pages in pages/admin)
+│   ├── pages/                  Route-level pages (admin pages in pages/admin); EventDetailsPage.test.jsx covers the booking flow
 │   ├── services/               API access (see above)
 │   ├── utils/                  Formatting (₹ from paise, dates), categories, date and price ranges, event status helpers, post-login redirect, My bookings filters, admin events list (adminEvents.js), Gather Match form and sections (gatherMatch.js)
 │   ├── App.jsx                 Route definitions
 │   ├── main.jsx                Entry point and providers
-│   └── index.css               Tailwind import and design tokens
+│   └── index.css               Tailwind import (test files excluded from class scanning) and design tokens
 ├── index.html
 ├── vite.config.js
+├── vitest.config.js            Component tests: jsdom, *.test.jsx only
+├── vitest.setup.js             Unmounts after each test; stand-ins for <dialog> and ResizeObserver, which jsdom lacks
+├── .oxlintrc.json
 └── .env.example
 ```
 

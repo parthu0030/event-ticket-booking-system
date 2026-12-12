@@ -7,6 +7,9 @@ import { z } from 'zod';
 import { prisma } from '../src/config/database.js';
 import { newPassword } from '../src/validators/auth.validator.js';
 
+// The placeholder in .env.example. It is public, so an admin must never get it as a password.
+const EXAMPLE_ADMIN_PASSWORD = 'replace-with-a-strong-admin-password';
+
 const adminSchema = z.object({
   ADMIN_NAME: z.string().trim().min(2).default('Gather Admin'),
   ADMIN_EMAIL: z
@@ -15,7 +18,10 @@ const adminSchema = z.object({
     .toLowerCase()
     .pipe(z.email('ADMIN_EMAIL must be a valid email address')),
   // Same rules as public registration, including bcrypt's 72-byte limit.
-  ADMIN_PASSWORD: newPassword,
+  ADMIN_PASSWORD: newPassword.refine(
+    (password) => password !== EXAMPLE_ADMIN_PASSWORD,
+    'ADMIN_PASSWORD is still the example value from .env.example. Choose your own password.',
+  ),
 });
 
 const result = adminSchema.safeParse(process.env);

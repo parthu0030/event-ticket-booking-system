@@ -1,0 +1,94 @@
+# Runs the same checks as the README's "Running the tests" section on every push and pull
+# request: lint, Prisma schema validation and tests for the API; tests, lint and a production
+# build for the web client. No secrets are needed. The backend tests create and delete their
+# own SQLite database (prisma/test.db) and set their own test-only environment variables in
+# backend/vitest.config.js, so there is no .env file here.
+name: CI
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+# A newer push to the same branch or pull request cancels the run still in progress.
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  backend:
+    name: Backend (Node ${{ matrix.node }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        # The supported LTS lines. package.json requires Node 22.12 or later.
+        node: [22, 24]
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: ${{ matrix.node }}
+          cache: npm
+          cache-dependency-path: backend/package-lock.json
+
+      # Also runs `prisma generate` (the postinstall script).
+      - name: Install dependencies
+        run: npm ci
+
+      # Plain `oxlint` exits 0 on warnings; here any finding fails the build.
+      - name: Lint
+        run: npm run lint -- --deny-warnings
+
+      - name: Validate the Prisma schema
+        run: npx --no-install prisma validate
+
+      # Applies every migration to a fresh test database first (tests/setup/globalSetup.js).
+      - name: Run tests
+        run: npm test
+
+  frontend:
+    name: Frontend (Node ${{ matrix.node }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        node: [22, 24]
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: ${{ matrix.node }}
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Install dependencies
+        run: npm ci
+
+      # Logic tests (node --test), then component tests (Vitest with jsdom).
+      - name: Run tests
+        run: npm test
+
+      - name: Lint
+        run: npm run lint -- --deny-warnings
+
+      # VITE_API_URL is not set, so the build uses the development default; the
+      # deployment's own build sets it.
+      - name: Build
+        run: npm run build

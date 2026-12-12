@@ -4,6 +4,8 @@ An audit of the whole project before submission (Prompt 13, 2026-12-11). Every c
 
 Environment: macOS, Node 25.2.1, npm 11.6.2, SQLite through Prisma 7.10.1.
 
+> **Historical record.** The figures below (test counts, coverage, bundle sizes, file counts) describe the project at the time of this audit. Later work, such as Gather Match (Prompt 14) and the final improvements (Prompt 16), changed them. The current results are in [test-report.md](test-report.md#final-run-for-submission).
+
 **Severity:** Critical (data loss, security breach, broken core flow) · High (a required feature wrong for some users) · Medium (a real weakness with limited impact) · Low (minor, or hardening) · Info (reviewed, no defect).
 
 ## Summary

@@ -2,7 +2,7 @@
 
 REST API for the Gather event ticket booking system, built with Express 5, Prisma 7 and SQLite.
 
-> **Status:** implemented and tested. Authentication with `USER` (customer) and `ADMIN` roles and HttpOnly cookie sessions, events (listing, search, filters, admin CRUD, add seats) and bookings (book, history, cancel) are complete, as is Gather Match (saved preferences and rule-based recommendations, [docs/gather-match.md](../docs/gather-match.md)). 262 Vitest + Supertest tests pass (2026-12-11). Every endpoint is documented in [docs/api-documentation.md](../docs/api-documentation.md).
+> **Status:** implemented and tested. Authentication with `USER` (customer) and `ADMIN` roles and HttpOnly cookie sessions, events (listing, search, filters, admin CRUD, add seats) and bookings (book, history, cancel) are complete, as is Gather Match (saved preferences and rule-based recommendations, [docs/gather-match.md](../docs/gather-match.md)). 285 Vitest tests, most of them through Supertest, pass (2026-12-12), and Oxlint reports no findings. Every endpoint is documented in [docs/api-documentation.md](../docs/api-documentation.md).
 
 ## Requirements
 
@@ -21,14 +21,16 @@ Health check: `GET http://localhost:4000/api/health`
 
 ### Creating an admin account
 
-Public registration always creates a `USER`, and the API offers no way to change a role. To get an administrator, set `ADMIN_NAME`, `ADMIN_EMAIL` and `ADMIN_PASSWORD` in `.env` and run:
+Public registration always creates a `USER`, and the API offers no way to change a role. To get an administrator, set `ADMIN_NAME`, `ADMIN_EMAIL` and a strong `ADMIN_PASSWORD` of your own in `.env` and run:
 
 ```bash
 npm run db:create-admin
 ```
 
-- If no account uses `ADMIN_EMAIL`, a new `ADMIN` account is created with that password (bcrypt-hashed).
+- If no account uses `ADMIN_EMAIL`, a new `ADMIN` account is created with that password (bcrypt-hashed). The password is never printed.
 - If the account already exists, its role becomes `ADMIN` and its password is **not** changed.
+- The placeholder password from `.env.example` is refused, so an unedited copy of the template cannot create an admin with a published password.
+- Delete the `ADMIN_PASSWORD` line from `.env` once the admin exists. The script is only needed again to create or promote another admin.
 
 Sign in through the web app with that email to reach `/admin`. The `ADMIN_*` values are read only by this script, never by the API.
 
@@ -49,6 +51,7 @@ Upserts 19 fictional events whose codes start with `DEMO-` (4 are featured, and 
 | `npm test` | Run all tests once |
 | `npm run test:watch` | Run tests in watch mode |
 | `npm run test:coverage` | Run all tests once with a V8 coverage report (`coverage/`, git-ignored) |
+| `npm run lint` | Lint with Oxlint (`.oxlintrc.json`). CI adds `--deny-warnings`, so any finding fails the run |
 | `npm run db:generate` | Regenerate the Prisma client (also runs on `npm install`) |
 | `npm run db:deploy` | Apply committed migrations |
 | `npm run db:migrate` | Create and apply a new migration in development |
@@ -59,20 +62,20 @@ Upserts 19 fictional events whose codes start with `DEMO-` (4 are featured, and 
 
 ## Environment variables
 
-`src/config/env.js` validates these at startup with Zod. The API refuses to start if they are invalid.
+`src/config/env.js` validates these at startup with Zod. The API refuses to start if they are invalid, including when `JWT_SECRET` is still the placeholder from `.env.example`.
 
 | Variable | Required | Default | Description |
 | --- | --- | --- | --- |
 | `NODE_ENV` | No | `development` | `development`, `test` or `production` |
 | `PORT` | No | `4000` | Port the API listens on |
 | `DATABASE_URL` | No | `file:./prisma/dev.db` | SQLite file URL, resolved relative to `backend/` |
-| `JWT_SECRET` | **Yes** | none | Secret for signing JWTs, minimum 32 characters |
+| `JWT_SECRET` | **Yes** | none | Secret for signing JWTs: at least 32 characters, and not the `.env.example` placeholder |
 | `JWT_EXPIRES_IN` | No | `1d` | Token lifetime (jsonwebtoken format) |
 | `CLIENT_URL` | No | `http://localhost:5173` | Frontend origin allowed by CORS (with credentials). Cookie-authenticated requests that change data must come from it |
 | `COOKIE_SAME_SITE` | No | `lax` | SameSite policy of the session cookie: `lax`, `strict` or `none`. `none` is only for a frontend on a different site and makes the cookie HTTPS-only |
 | `ADMIN_NAME` | Script only | `Gather Admin` | Name for a new admin (`db:create-admin`) |
 | `ADMIN_EMAIL` | Script only | none | Email of the admin to create or promote |
-| `ADMIN_PASSWORD` | Script only | none | Password for a new admin. Same rules as registration: 8–72 characters and at most 72 bytes in UTF-8 |
+| `ADMIN_PASSWORD` | Script only | none | Password for a new admin. Same rules as registration (8–72 characters and at most 72 bytes in UTF-8), and not the `.env.example` placeholder |
 
 Variables already set in the shell (or by Vitest) take precedence over `.env`, which is loaded with Node's built-in `process.loadEnvFile`. No `dotenv` dependency is needed.
 
@@ -100,9 +103,9 @@ backend/
 │   │   ├── csrf.js            requireTrustedOrigin: cookie requests that change data must come from CLIENT_URL
 │   │   ├── validate.js        Zod validation into req.validated
 │   │   ├── notFound.js
-│   │   └── errorHandler.js    Centralized JSON error responses
+│   │   └── errorHandler.js    Centralized JSON error responses, with safe fallbacks for database errors
 │   ├── validators/            Zod schemas: auth, event (fields, search query), booking, Gather Match preferences
-│   ├── utils/                 ApiError, success-response helper, JWT helpers (HS256), session cookie helpers, Prisma error checks, XML sitemap builder, Gather Match engine (gatherMatch.js)
+│   ├── utils/                 ApiError, success-response helper, JWT helpers (HS256), session cookie helpers, Prisma error checks and fallback responses (prismaErrors.js), XML sitemap builder, Gather Match engine (gatherMatch.js), graceful shutdown with a 10-second limit (shutdown.js)
 │   ├── app.js                 Express app (exported for Supertest)
 │   └── server.js              Starts the HTTP server, handles graceful shutdown
 ├── tests/
@@ -120,6 +123,9 @@ backend/
 │   ├── bookings.test.js       Booking, history, ownership, cancellation, seat restoration, rollback, concurrency
 │   ├── persistence.test.js    Data read back by a separate process; database constraints
 │   ├── createAdmin.test.js    The db:create-admin script, run as a separate process
+│   ├── env.test.js            Environment configuration loaded in a separate process (example secret refused)
+│   ├── errorHandler.test.js   Database errors no service handled: 409, 404, 503 or 500, no Prisma text
+│   ├── shutdown.test.js       Graceful shutdown: clean exit, time limit, failed disconnect, second signal
 │   ├── testDatabase.test.js   The guard that keeps tests on test.db
 │   ├── sitemap.test.js        XML sitemap: public pages and upcoming events only
 │   ├── gatherMatch.test.js    Gather Match engine: scoring, ranking, exclusions, sections, config validation
@@ -127,7 +133,8 @@ backend/
 │   └── recommendations.test.js  GET /api/events/recommendations on stored events and preferences
 ├── prisma.config.js           Prisma CLI configuration (schema, migrations, datasource)
 ├── vitest.config.js
-└── .env.example
+├── .env.example
+└── .oxlintrc.json             Oxlint rules (npm run lint)
 ```
 
 ### Request flow
@@ -199,7 +206,7 @@ Error:
 
 Validation errors (400) also include `errors: [{ field, message }]`.
 
-Server errors (5xx) are logged with their cause on the server. The client only receives a generic message. See [docs/api-documentation.md](../docs/api-documentation.md).
+Server errors (5xx) are logged with their cause on the server. The client only receives a generic message. Database errors that no service translated answer 409, 404 or 503 with a generic message, never Prisma's own text. See [docs/api-documentation.md](../docs/api-documentation.md).
 
 ## Database
 
@@ -217,11 +224,12 @@ See [docs/database-design.md](../docs/database-design.md) for the schema.
 - Tests use their own database (`prisma/test.db`). The Vitest global setup deletes it and applies all migrations before each run, and deletes it again afterwards, so no test data is left on disk and development data is never touched.
 - `tests/setup/resetDatabase.js` first checks that the configured database is `prisma/test.db` and stops the whole run otherwise. Then each test starts from empty tables. Records are created with the helpers in `tests/helpers/factories.js`.
 - Test files run sequentially because they share one SQLite file.
-- 262 tests in 15 files, all passing (2026-12-11), with 96.19 % statement coverage. The final results are in [docs/test-report.md](../docs/test-report.md#final-run-for-submission). The red-green history is in [docs/test-report.md](../docs/test-report.md), and the Prompt 10 audit in [docs/tdd-evidence.md](../docs/tdd-evidence.md).
+- 285 tests in 18 files, all passing (2026-12-12), with 96.91 % statement coverage. The final results are in [docs/test-report.md](../docs/test-report.md#final-run-for-submission). The red-green history is in [docs/test-report.md](../docs/test-report.md), and the Prompt 10 audit in [docs/tdd-evidence.md](../docs/tdd-evidence.md).
 
 ```bash
 npm test
 npm run test:coverage   # same run, plus line, branch and function coverage
+npm run lint
 ```
 
 ## Dependency notes

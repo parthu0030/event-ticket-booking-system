@@ -7,7 +7,9 @@
     "dev": "vite",
     "build": "vite build",
     "lint": "oxlint",
-    "test": "node --test",
+    "test": "npm run test:unit && npm run test:components",
+    "test:unit": "node --test",
+    "test:components": "vitest run",
     "preview": "vite preview"
   },
   "dependencies": {
@@ -19,12 +21,16 @@
   },
   "devDependencies": {
     "@tailwindcss/vite": "^4.3.5",
+    "@testing-library/dom": "^10.4.2",
+    "@testing-library/react": "^16.3.3",
     "@types/react": "^19.3.0",
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^6.3.0",
+    "jsdom": "^29.1.1",
     "oxlint": "^1.94.0",
     "tailwindcss": "^4.3.5",
-    "vite": "^8.4.0"
+    "vite": "^8.4.0",
+    "vitest": "^4.1.12"
   },
   "description": "Gather - Event Ticket Booking System web client",
   "engines": {

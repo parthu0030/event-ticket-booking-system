@@ -52,9 +52,11 @@ flowchart LR
 | Controllers | `src/controllers/` | Read the validated input and `req.user`, call one service, choose the status code, send `{ success, message, data }` | Use Prisma directly |
 | Services | `src/services/` | Business rules and database access: transactions, conditional updates, ownership checks. Throw `ApiError(status, message)` | Know about `req` or `res` |
 | Utils | `src/utils/` | `ApiError`, response helper, JWT sign and verify (HS256), session cookie options, Prisma error checks, sitemap XML | |
-| Config | `src/config/` | Loads and validates the environment once (it refuses to start without a 32-character `JWT_SECRET`); creates the shared Prisma client, which never returns `passwordHash` unless asked | |
+| Config | `src/config/` | Loads and validates the environment once (it refuses to start without a `JWT_SECRET` of at least 32 characters, or with the placeholder from `.env.example`); creates the shared Prisma client, which never returns `passwordHash` unless asked | |
 
-Express 5 passes errors from `async` handlers to the error middleware, so there is no `try/catch` boilerplate in controllers. Services translate Prisma constraint errors (duplicate code, foreign key) into `ApiError`s with 409. `errorHandler` turns `ApiError`, Zod validation errors and malformed JSON into JSON responses. It logs 5xx errors with their cause on the server and returns only a generic message.
+Express 5 passes errors from `async` handlers to the error middleware, so there is no `try/catch` boilerplate in controllers. Services translate the Prisma errors they expect (duplicate code, foreign key, record gone) into `ApiError`s with specific messages. `errorHandler` turns `ApiError`, Zod validation errors and malformed JSON into JSON responses. Database errors that no service translated get a safe fallback from `utils/prismaErrors.js`: 409 for a duplicate, a foreign-key conflict or a write conflict, 404 for a missing record, 503 when the database is busy or cannot be reached. Prisma's own message, which can name tables and values, is never sent. Everything else is a 500. It logs 5xx errors with their cause on the server and returns only a generic message.
+
+`server.js` shuts down gracefully on `SIGINT` or `SIGTERM` (`utils/shutdown.js`). The server stops accepting connections and closes idle ones, requests in flight may finish, and then Prisma disconnects. If that has not happened within 10 seconds, the remaining connections are dropped and the process exits with code 1. A second signal exits at once.
 
 ### Request lifecycle
 

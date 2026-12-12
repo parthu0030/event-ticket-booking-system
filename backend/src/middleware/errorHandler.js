@@ -1,5 +1,6 @@
 import { ZodError } from 'zod';
 import { ApiError } from '../utils/ApiError.js';
+import { prismaErrorToHttp } from '../utils/prismaErrors.js';
 
 function toHttpError(error) {
   if (error instanceof ApiError) {
@@ -19,6 +20,12 @@ function toHttpError(error) {
 
   if (error.type === 'entity.parse.failed') {
     return { statusCode: 400, message: 'Malformed JSON request body' };
+  }
+
+  // Database errors no service translated: a safe status and message, never Prisma's own text.
+  const databaseError = prismaErrorToHttp(error);
+  if (databaseError) {
+    return databaseError;
   }
 
   // Client errors raised by Express or body-parser (e.g. 413 payload too large)

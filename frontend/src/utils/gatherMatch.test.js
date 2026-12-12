@@ -9,7 +9,6 @@ import {
   describeBudget,
   formToPayload,
   formatMatchScore,
-  hasPreferences,
   matchScoreLabel,
   preferencesToForm,
   toggleInterest,
@@ -128,16 +127,6 @@ describe('formToPayload', () => {
 
   it('keeps 0 as a real budget bound', () => {
     assert.equal(formToPayload(form({ minBudget: '0' })).minBudgetInPaise, 0);
-  });
-});
-
-describe('hasPreferences', () => {
-  it('is true once any interest, city or budget bound is set', () => {
-    assert.equal(hasPreferences(NO_PREFERENCES), false);
-    assert.equal(hasPreferences(undefined), false);
-    assert.equal(hasPreferences(prefs({ interests: ['Music'] })), true);
-    assert.equal(hasPreferences(prefs({ preferredCity: 'Pune' })), true);
-    assert.equal(hasPreferences(prefs({ minBudgetInPaise: 0 })), true);
   });
 });
 

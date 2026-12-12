@@ -1,4 +1,5 @@
 import { execFile } from 'node:child_process';
+import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import bcrypt from 'bcrypt';
@@ -27,6 +28,9 @@ function runCreateAdmin({ name = 'Test Admin', email = 'admin@example.com', pass
     (error) => ({ code: error.code, stdout: error.stdout, stderr: error.stderr }),
   );
 }
+
+// The placeholder password in backend/.env.example, read from the template itself.
+const EXAMPLE_PASSWORD = readFileSync(new URL('../.env.example', import.meta.url), 'utf8').match(/^ADMIN_PASSWORD="?([^"\n]*)"?$/m)[1];
 
 function findWithHash(email) {
   return prisma.user.findUnique({ where: { email }, omit: { passwordHash: false } });
@@ -61,6 +65,15 @@ describe('db:create-admin script', () => {
 
     expect(result.code).toBe(1);
     expect(result.stderr).toContain('Cannot create admin');
+    expect(await prisma.user.count()).toBe(0);
+  });
+
+  // Copying .env.example without editing it must not create an admin with a published password.
+  it('refuses the example password from .env.example and creates nothing', async () => {
+    const result = await runCreateAdmin({ password: EXAMPLE_PASSWORD });
+
+    expect(result.code).toBe(1);
+    expect(result.stderr).toContain('ADMIN_PASSWORD is still the example value from .env.example');
     expect(await prisma.user.count()).toBe(0);
   });
 });

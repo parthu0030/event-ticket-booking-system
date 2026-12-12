@@ -75,6 +75,38 @@ describe('scoring configuration', () => {
     expect(() => validateScoringConfig(config)).toThrow(/between 0 and 1/);
   });
 
+  it('rejects a missing or empty list of upcoming tiers', () => {
+    expect(() => validateScoringConfig({ ...DEFAULT_SCORING, upcomingTiers: undefined })).toThrow(/at least one upcoming tier/);
+    expect(() => validateScoringConfig({ ...DEFAULT_SCORING, upcomingTiers: [] })).toThrow(/at least one upcoming tier/);
+  });
+
+  it('rejects upcoming tiers that give later events a bigger share than sooner ones', () => {
+    const config = {
+      ...DEFAULT_SCORING,
+      upcomingTiers: [
+        { withinDays: 7, share: 0.5 },
+        { withinDays: 14, share: 0.8 },
+      ],
+    };
+    expect(() => validateScoringConfig(config)).toThrow(/sooner events/);
+  });
+
+  it('rejects a limit that is not a whole number of 1 or more', () => {
+    for (const limit of [0, -5, 2.5, '50', undefined]) {
+      expect(() => validateScoringConfig({ ...DEFAULT_SCORING, limit })).toThrow(/limit must be a whole number of 1 or more/);
+    }
+  });
+
+  it('rejects section sizes that are missing or not whole numbers of 1 or more', () => {
+    const sizes = DEFAULT_SCORING.sectionSizes;
+    const withSizes = (sectionSizes) => ({ ...DEFAULT_SCORING, sectionSizes });
+
+    expect(() => validateScoringConfig(withSizes(undefined))).toThrow(/section size "bestMatches"/);
+    expect(() => validateScoringConfig(withSizes({ ...sizes, city: undefined }))).toThrow(/section size "city"/);
+    expect(() => validateScoringConfig(withSizes({ ...sizes, budget: 0 }))).toThrow(/section size "budget"/);
+    expect(() => validateScoringConfig(withSizes({ ...sizes, interests: 2.5 }))).toThrow(/section size "interests"/);
+  });
+
   it('applies custom weights when a config is passed in', () => {
     const config = { ...DEFAULT_SCORING, weights: { interest: 70, city: 10, budget: 10, upcoming: 5, availability: 5 } };
     const result = scoreEvent(event({ category: 'Comedy' }), prefs({ interests: ['Comedy'] }), { now: NOW, config });

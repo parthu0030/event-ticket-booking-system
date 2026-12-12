@@ -34,7 +34,7 @@ Each rule below was written as a failing test before the implementation, or, whe
 
 ## Test coverage by feature
 
-Backend test files (final run: 262 tests, all passing):
+Backend test files (final run: 285 tests, all passing):
 
 | Feature | Test file | Tests |
 | --- | --- | --- |
@@ -44,8 +44,11 @@ Backend test files (final run: 262 tests, all passing):
 | Events: listing, search, cities, create, update, delete, add seats | `events.test.js` | 60 |
 | Bookings: booking, history, ownership, cancellation, concurrency, rollback | `bookings.test.js` | 36 |
 | Database persistence and constraints, checked from a separate process | `persistence.test.js` | 5 |
-| Admin creation script | `createAdmin.test.js` | 3 |
-| Gather Match engine: scoring, ranking, exclusions, sections, config validation | `gatherMatch.test.js` | 32 |
+| Admin creation script, including refusing the example password | `createAdmin.test.js` | 4 |
+| Environment configuration: the example `JWT_SECRET` is refused | `env.test.js` | 2 |
+| Database errors no service handled, mapped to safe responses | `errorHandler.test.js` | 10 |
+| Graceful shutdown with a time limit | `shutdown.test.js` | 6 |
+| Gather Match engine: scoring, ranking, exclusions, sections, config validation | `gatherMatch.test.js` | 36 |
 | Gather Match preferences API: validation, persistence, ownership, reset | `preferences.test.js` | 36 |
 | Gather Match recommendations API, with booking still working | `recommendations.test.js` | 14 |
 | API conventions, health, sitemap, test-database guard | `app.test.js`, `health.test.js`, `sitemap.test.js`, `testDatabase.test.js` | 5 + 2 + 7 + 5 |
@@ -58,14 +61,14 @@ Line coverage from `npm run test:coverage` (final run), per area of `backend/src
 | `services/event.service.js` | 98.24 % | 96.66 % | |
 | `services/auth.service.js` | 93.33 % | 87.5 % | |
 | `services/preference.service.js`, `services/recommendation.service.js` | 100 % | 100 % | Gather Match |
-| `utils/gatherMatch.js` | 99.06 % | 95.4 % | The Gather Match engine. Lines 100 %. The branches left are defensive: interests that are not a list, an event that has started passed straight to the scorer, and the last tie-break steps |
-| Controllers, routes, other utils, config | 100 % | 100 % | Every file, except `config/env.js` and `config/loadEnv.js` (environment fallbacks) |
+| `utils/gatherMatch.js` | 99.18 % | 95.95 % | The Gather Match engine. Lines 100 %. The branches left are defensive: interests that are not a list, an event that has started passed straight to the scorer, and the last tie-break steps |
+| Controllers, routes, other utils, config | 100 % | 100 % | Every file, including `utils/shutdown.js` and `utils/prismaErrors.js`, except `config/env.js` and `config/loadEnv.js`. Their failure branches run in a separate process (`env.test.js`), which coverage does not count |
 | Validators | 100 % | 80–100 % | |
-| Middleware | 93.75–100 % | 50–100 % | |
+| Middleware | 94.73–100 % | 50–100 % | |
 | `server.js` | 0 % | 0 % | Starts the HTTP server; the tests use the Express app in-process, so this file is never loaded |
-| **All files** | **96.19 %** | **93.67 %** | Functions 96.24 %, lines 96.44 % |
+| **All files** | **96.91 %** | **94.25 %** | Functions 97.84 %, lines 97.19 % |
 
-Frontend: 148 tests in 12 files cover the pure logic modules listed above. Coverage is not measured for the frontend.
+Frontend: 147 logic tests in 12 files cover the pure logic modules listed above, and 27 component tests in 3 files cover the booking flow, the Gather Match preferences form and the route guards. Coverage is not measured for the frontend.
 
 ## Gather Match (Prompt 14)
 
@@ -75,6 +78,21 @@ Gather Match was built test-first in the same way. The full record is in [gather
 2. **Green.** The engine, preferences API, recommendations API and migration were written until the new files passed (79 tests), then the whole suite: 259 backend tests and 148 frontend tests.
 3. **Verification tests.** Coverage then showed three untested defensive branches. Three tests were added for them after the code, so they are not red evidence. Final backend total: 262.
 4. **Refactor.** No separate refactor step is recorded for Gather Match. The scoring weights were in their own validated config file from the first implementation, and later clean-ups (such as a lint fix in the page) were made with both suites green.
+
+## Final improvements (Prompt 16)
+
+Prompt 16 acted on the recommendations of [project-file-report.md](project-file-report.md). The full record, with outputs, is in [test-report.md](test-report.md#phase-16-final-improvements).
+
+1. **Red, then green, for every backend change.** The tests were written first and run against the unchanged code:
+   - Gather Match configuration checks: 4 tests failed.
+   - Central handling of database errors: 7 failed. 3 passed at once because they guard existing behaviour, so they count as verification tests.
+   - Shutdown time limit: the test file could not load its module.
+   - Refusing the example `JWT_SECRET` and admin password: 2 failed.
+
+   The code was then written until they passed. The full suite went from 262 to 285 tests.
+2. **Refactor.** `buildSections` now takes its section names from the same list the configuration check uses. The suite stayed green.
+3. **Component tests were not test-first.** The 27 frontend component tests describe components that already worked, so they are verification tests. To show they are not vacuous, each component was broken on purpose (seven separate changes), and a test failed every time.
+4. **Removed code.** `hasPreferences` in `frontend/src/utils/gatherMatch.js` was used only by its own test. Both were removed, so the frontend logic suite went from 148 to 147 tests. The production build is byte-identical to the one before.
 
 ## What the repository can and cannot prove
 

@@ -9,20 +9,23 @@ This report has two parts:
 
 ## Final run for submission
 
-Run again on 2026-12-11 on macOS, Node.js 25.2.1, after Gather Match was added (Prompt 14). The run used the working tree with the Gather Match changes, before they were committed; the last commit was `36760a1`. The booking-workflow row is from the earlier run at commit `3776ef8`.
+Run again on 2026-12-12 on macOS, Node.js 25.2.1, after the final improvements (Prompt 16). The run used the working tree with the Prompt 16 changes, before they were committed; the last commit was `0da04e4`. The CI steps were also run from a fresh copy of the repository on Node.js 24.12.0 and 25.2.1, with the same results. The booking-workflow row is from the earlier run at commit `3776ef8`, and the Gather Match row from [Phase 14](#phase-14-gather-match).
 
 | Check | Command | Result |
 | --- | --- | --- |
-| Backend tests | `cd backend && npm test` | **262 passed, 0 failed, 0 skipped** (15 files, 10.11 s), nothing on stderr |
-| Backend coverage | `cd backend && npm run test:coverage` | 262 passed. Statements **96.19 %**, branches **93.67 %**, functions **96.24 %**, lines **96.44 %** |
-| Backend syntax | `node --check` on every `.js` file in `backend/src` and `backend/prisma`, tracked or new | 44 files, 0 errors. The backend is plain JavaScript and has no build step or lint script |
+| Backend tests | `cd backend && npm test` | **285 passed, 0 failed, 0 skipped** (18 files), nothing on stderr |
+| Backend coverage | `cd backend && npm run test:coverage` | 285 passed (12.49 s). Statements **96.91 %**, branches **94.25 %**, functions **97.84 %**, lines **97.19 %** |
+| Backend lint | `cd backend && npm run lint -- --deny-warnings` | Oxlint, no findings, exit code 0 |
 | Migrations | `cd backend && npm run db:status` | 3 migrations found, "Database schema is up to date!" |
 | Schema matches migrations | `npx prisma validate`, then `npx prisma migrate diff --from-migrations prisma/migrations --to-schema prisma/schema.prisma --exit-code` | Schema valid. "No difference detected.", exit code 0 |
-| Frontend tests | `cd frontend && npm test` | **148 passed, 0 failed, 0 skipped** (12 files, 48 suites) |
-| Frontend lint | `cd frontend && npm run lint` | Oxlint, exit code 0 |
-| Frontend build | `cd frontend && npm run build` | Exit code 0, no warnings. JS 485.81 kB (151.09 kB gzip), CSS 49.92 kB (9.64 kB gzip) |
+| Frontend logic tests | `cd frontend && npm run test:unit` | **147 passed, 0 failed, 0 skipped** (12 files, 47 suites) |
+| Frontend component tests | `cd frontend && npm run test:components` | **27 passed, 0 failed, 0 skipped** (3 files); no React warnings, nothing on stderr |
+| Frontend lint | `cd frontend && npm run lint -- --deny-warnings` | Oxlint, no findings, exit code 0 |
+| Frontend build | `cd frontend && npm run build` | Exit code 0, no warnings. JS 486.15 kB (151.19 kB gzip), CSS 49.92 kB (9.64 kB gzip). Both files are byte-identical to a build of the last commit |
 | Dependencies | `npm audit` in `backend/` and `frontend/` | 0 vulnerabilities in each |
 | API health | `curl http://localhost:4000/api/health` | `200`, `"status":"ok","database":"connected"` |
+| CI steps from a fresh copy | The 8 steps of `.github/workflows/ci.yml`, on Node.js 24.12.0 and 25.2.1 | All 16 runs exit code 0 ([Phase 16](#phase-16-final-improvements)) |
+| Setup from a fresh copy | The README's installation steps, with a new database | Every step worked ([Phase 16](#phase-16-final-improvements)) |
 | Booking workflow against the running API | A throwaway customer, created and deleted by a script (at commit `3776ef8`) | 13 of 13 checks passed (below) |
 | Gather Match against the running API | Two throwaway customers, created and deleted by a script | 35 of 35 checks passed, including booking and cancelling a recommended event ([Phase 14](#phase-14-gather-match)) |
 
@@ -71,11 +74,16 @@ All tests below are in `backend/tests/` and ran in the final run above. They go 
 | Rollback on failure | `bookings.test.js` | "gives the seats back if saving the booking fails" |
 | Database persistence | `persistence.test.js` | "keeps a user, event and booking made through the API, with their links, for a new process" (read back by a separate Node process); "will not delete a user or an event that still has bookings"; "will not store a booking for a user or an event that does not exist" |
 | Price history | `bookings.test.js` | "keeps the original price, quantity and booking time after a price change and a cancellation" |
+| Database errors no service handled | `errorHandler.test.js` | "answers 409 for a unique constraint violation (P2002)"; "answers 404 when the record to change no longer exists (P2025)"; "answers 503 when the database is busy or out of reach, and logs the cause"; "never sends the raw database message to the client" |
+| Graceful shutdown | `shutdown.test.js` | "stops accepting connections, disconnects the database, then exits with 0"; "forces the exit with 1 once the timeout passes"; "exits at once with 1 on a second signal (e.g. Ctrl+C pressed twice)" |
+| Example secrets refused | `env.test.js` | "refuses to start with the example JWT_SECRET from .env.example" |
+| | `createAdmin.test.js` | "refuses the example password from .env.example and creates nothing" |
 
 ### Remaining limitations of the tests
 
 - **Concurrency runs on SQLite only.** SQLite serialises writes, so the concurrency tests show the conditional updates are correct under that model. They do not prove behaviour on a database with row-level locking (PostgreSQL, MySQL), which the project does not use.
-- **No automated UI tests.** The frontend's 148 tests cover its pure logic: filters, sorting, form validation, redirects, page metadata, `robots.txt`, image sizes, and the Gather Match preference form and sections. Pages and flows were checked by hand in a browser against the running API, in each phase below and in [ui-ux-audit.md](ui-ux-audit.md). No browser-testing framework was added.
+- **Few automated UI tests.** The frontend's 147 logic tests cover its pure logic: filters, sorting, form validation, redirects, page metadata, `robots.txt`, image sizes, and the Gather Match preference form model and sections. Its 27 component tests render the event page's booking flow, the Gather Match preferences form and the three route guards in jsdom, with the API services mocked. Other pages and the full flows were checked by hand in a browser against the running API, in each phase below and in [ui-ux-audit.md](ui-ux-audit.md). There are no end-to-end browser tests.
+- **jsdom is not a browser.** It does no layout and has no `<dialog>` modal behaviour or `ResizeObserver`; `frontend/vitest.setup.js` adds small stand-ins for the last two. Focus trapping, the dialog backdrop and responsive layout are only checked by hand.
 - **Coverage is for the backend only.** The frontend test runner (`node --test`) is not set up to measure coverage.
 - **Some red runs are recorded only in this document and the AI conversation history**, not as separate commits. Each commit contains a feature's tests together with its implementation ([tdd-evidence.md](tdd-evidence.md#what-the-repository-can-and-cannot-prove)).
 
@@ -83,12 +91,13 @@ All tests below are in `backend/tests/` and ran in the final run above. They go 
 
 | Item | Value |
 | --- | --- |
-| Date | 2026-12-11 |
+| Date | 2026-12-12 |
 | OS | macOS (Darwin 27.2.0) |
-| Node.js / npm | 25.2.1 / 11.6.2 |
-| Test runner | Vitest 4.1.12 |
+| Node.js / npm | 25.2.1 / 11.6.2 (CI steps also on 24.12.0 / 11.6.2) |
+| Test runner | Vitest 4.1.12 (backend and frontend components); Node's built-in `node:test` (frontend logic) |
 | HTTP testing | Supertest 7.3.2 |
-| Coverage | @vitest/coverage-v8 4.1.12 |
+| Component testing | jsdom 29.1.1, @testing-library/react 16.3.3, @testing-library/dom 10.4.2 |
+| Coverage | @vitest/coverage-v8 4.1.12 (backend only) |
 | Database | SQLite test database `backend/prisma/test.db`, recreated from migrations before every run and deleted after it. The run stops if any other database is configured |
 
 ## How to run
@@ -99,12 +108,14 @@ npm test                # API: Vitest + Supertest
 npm run test:coverage   # the same run with line, branch and function coverage
 
 cd frontend
-npm test          # Explore, My bookings and admin logic, registration rules, cancellation rule, post-login redirect, page metadata, robots.txt, image sizes: Node's built-in test runner
+npm test                  # both suites below
+npm run test:unit         # logic: Explore, My bookings and admin logic, registration rules, cancellation rule, post-login redirect, page metadata, robots.txt, image sizes, Gather Match form model (node:test)
+npm run test:components   # components: booking flow, preferences form, route guards (Vitest + jsdom)
 ```
 
 ## Summary
 
-Latest full run: **15 test files, 262 tests, 262 passed, 0 failed, 0 skipped** (2026-12-11, 10.11 s; see [Final run for submission](#final-run-for-submission)). Coverage: 96.19 % of statements, 93.67 % of branches, 96.24 % of functions, 96.44 % of lines.
+Latest full run: **18 test files, 285 tests, 285 passed, 0 failed, 0 skipped** (2026-12-12, 12.49 s; see [Final run for submission](#final-run-for-submission)). Coverage: 96.91 % of statements, 94.25 % of branches, 97.84 % of functions, 97.19 % of lines.
 
 | Test file | Feature | Tests | Passed | Failed |
 | --- | --- | --- | --- | --- |
@@ -116,16 +127,23 @@ Latest full run: **15 test files, 262 tests, 262 passed, 0 failed, 0 skipped** (
 | `tests/sessionCookie.test.js` | Cookie options and cookie parsing | 7 | 7 | 0 |
 | `tests/events.test.js` | Event listing, search, cities, admin access, create, update, delete and add-seats rules, start-time boundary, events deleted mid-request | 60 | 60 | 0 |
 | `tests/bookings.test.js` | Booking, stored records, quantity rules, booking history, ownership, cancellation, seat restoration, rollback, concurrency | 36 | 36 | 0 |
-| `tests/createAdmin.test.js` | The `db:create-admin` script, run as a separate process | 3 | 3 | 0 |
+| `tests/createAdmin.test.js` | The `db:create-admin` script, run as a separate process, including refusing the example password | 4 | 4 | 0 |
+| `tests/env.test.js` | Environment configuration loaded in a separate process: the example `JWT_SECRET` is refused | 2 | 2 | 0 |
+| `tests/errorHandler.test.js` | Central error handler: database errors no service handled (409, 404, 503 or 500), never leaking Prisma's message | 10 | 10 | 0 |
+| `tests/shutdown.test.js` | Graceful shutdown: clean exit, waiting for requests in flight, the time limit, a failed disconnect, a second signal | 6 | 6 | 0 |
 | `tests/persistence.test.js` | Data read back by a separate process, database constraints | 5 | 5 | 0 |
 | `tests/testDatabase.test.js` | The guard that keeps tests on `test.db` | 5 | 5 | 0 |
 | `tests/sitemap.test.js` | `GET /api/sitemap.xml`: public pages and upcoming events only, XML escaping, caching | 7 | 7 | 0 |
-| `tests/gatherMatch.test.js` | Gather Match engine: config validation, each score component, upcoming tiers, exclusions, ranking and tie-breaks, strict budget, incomplete profiles, sections | 32 | 32 | 0 |
+| `tests/gatherMatch.test.js` | Gather Match engine: config validation (weights, tiers, section sizes, limit), each score component, upcoming tiers, exclusions, ranking and tie-breaks, strict budget, incomplete profiles, sections | 36 | 36 | 0 |
 | `tests/preferences.test.js` | `GET`, `PUT` and `DELETE /api/users/me/preferences`: sign-in, origin check, validation, persistence, ownership, reset | 36 | 36 | 0 |
 | `tests/recommendations.test.js` | `GET /api/events/recommendations` on stored events and preferences; existing event routes and booking still work | 14 | 14 | 0 |
-| **Total** | | **262** | **262** | **0** |
+| **Total** | | **285** | **285** | **0** |
 
-Frontend: **12 test files, 148 tests, 148 passed, 0 failed** (Node's built-in test runner): `frontend/src/pages/authValidation.test.js` (4, the registration password rules), `frontend/src/utils/exploreFilters.test.js` (26, the Explore page's filter and sort logic), `frontend/src/utils/authRedirect.test.js` (10, where to go after logging in or registering), `frontend/src/utils/bookingFilters.test.js` (17, My bookings filters, counts and sorting), `frontend/src/components/bookings/bookingRules.test.js` (3, when the Cancel button shows), `frontend/src/utils/adminEvents.test.js` (21, the admin events list and overview figures) `frontend/src/components/admin/eventFormModel.test.js` (17, the admin event form and add-seats validation), `frontend/src/utils/format.test.js` (2, times that do not break across lines), `frontend/src/utils/seo.test.js` (13, page titles, descriptions and structured data built only from real event fields), `frontend/src/utils/robots.test.js` (5, robots.txt), `frontend/src/utils/images.test.js` (3, responsive image candidates) and `frontend/src/utils/gatherMatch.test.js` (27, the Gather Match preference form, its validation and the recommendation sections). The rest of the frontend was checked with Oxlint, a production build and manual checks in a browser against the running API. Those results are in [Phase 4](#phase-4-frontend-verification), [Phase 5](#phase-5-homepage-and-event-discovery-verification), [Phase 6](#phase-6-explore-events-page), [Phase 7](#phase-7-authentication-and-sessions), [Phase 8](#phase-8-booking-management) [Phase 9](#phase-9-admin-dashboard-and-event-management), [Phase 10](#phase-10-tdd-verification-and-backend-quality-audit), [Phase 11](#phase-11-uiux-responsiveness-seo-and-performance) and [Phase 14](#phase-14-gather-match).
+Frontend logic: **12 test files, 147 tests, 147 passed, 0 failed** (Node's built-in test runner): `frontend/src/pages/authValidation.test.js` (4, the registration password rules), `frontend/src/utils/exploreFilters.test.js` (26, the Explore page's filter and sort logic), `frontend/src/utils/authRedirect.test.js` (10, where to go after logging in or registering), `frontend/src/utils/bookingFilters.test.js` (17, My bookings filters, counts and sorting), `frontend/src/components/bookings/bookingRules.test.js` (3, when the Cancel button shows), `frontend/src/utils/adminEvents.test.js` (21, the admin events list and overview figures) `frontend/src/components/admin/eventFormModel.test.js` (17, the admin event form and add-seats validation), `frontend/src/utils/format.test.js` (2, times that do not break across lines), `frontend/src/utils/seo.test.js` (13, page titles, descriptions and structured data built only from real event fields), `frontend/src/utils/robots.test.js` (5, robots.txt), `frontend/src/utils/images.test.js` (3, responsive image candidates) and `frontend/src/utils/gatherMatch.test.js` (26, the Gather Match preference form, its validation and the recommendation sections).
+
+Frontend components: **3 test files, 27 tests, 27 passed, 0 failed** (Vitest with jsdom and React Testing Library, API services mocked): `frontend/src/pages/EventDetailsPage.test.jsx` (6, the booking flow), `frontend/src/components/match/PreferencesForm.test.jsx` (9, managing Gather Match preferences) and `frontend/src/components/routing/routeGuards.test.jsx` (12, `ProtectedRoute`, `AdminRoute` and `GuestRoute`). They were written after the components; see [Phase 16](#phase-16-final-improvements).
+
+The rest of the frontend was checked with Oxlint, a production build and manual checks in a browser against the running API. Those results are in [Phase 4](#phase-4-frontend-verification), [Phase 5](#phase-5-homepage-and-event-discovery-verification), [Phase 6](#phase-6-explore-events-page), [Phase 7](#phase-7-authentication-and-sessions), [Phase 8](#phase-8-booking-management) [Phase 9](#phase-9-admin-dashboard-and-event-management), [Phase 10](#phase-10-tdd-verification-and-backend-quality-audit), [Phase 11](#phase-11-uiux-responsiveness-seo-and-performance), [Phase 14](#phase-14-gather-match) and [Phase 16](#phase-16-final-improvements).
 
 ### Red-green history
 
@@ -185,6 +203,10 @@ Each backend feature followed Red-Green-Refactor. The failing tests were written
 | Gather Match green | 79 passed (the 3 new files); 259 passed (full suite) |
 | Gather Match logic red (frontend) | 1 failed, 120 passed; the Gather Match test file could not load its module |
 | Gather Match logic green (frontend) | 148 passed (whole frontend suite) |
+| Final improvements red (3 backend files) | 11 failed, 35 passed: Gather Match configuration 4 failed; database error handling 7 failed, 3 passed; the shutdown test file could not load its module |
+| Final improvements green | 52 passed (the 3 files); 282 passed (full suite) |
+| Example secrets red | 2 failed, 4 passed (environment and admin script files) |
+| Example secrets green | 6 passed (the 2 files); 285 passed (full suite) |
 
 ## Phase 1: API foundation (TDD record)
 
@@ -871,3 +893,93 @@ In the in-app browser at desktop width, 768 px and 375 px, with a throwaway acco
 ### Clean-up after the checks
 
 The throwaway accounts and their preferences were deleted. The script's one booking was cancelled during the checks and deleted with its account. Afterwards the development database had 2 users, 19 events, 1 booking and 0 saved preferences, the same as before this phase, and every event's available seats matched the baseline (7,029 in total).
+
+## Phase 16: final improvements
+
+Checked on 2026-12-12. This phase acted on the recommendations in [project-file-report.md](project-file-report.md): backend fixes (written test-first), component tests, CI, a licence, the Gather Match screenshots and documentation.
+
+### Red and green (backend)
+
+The tests for the first three changes were written and run before the code existed (`npx vitest run tests/gatherMatch.test.js tests/errorHandler.test.js tests/shutdown.test.js`):
+
+| Change | Red | Green |
+| --- | --- | --- |
+| Gather Match configuration checks: at least one upcoming tier, shares that never grow with distance, whole-number section sizes and limit of 1 or more | 4 failed: `upcomingTiers is not iterable` for missing tiers, and "expected [Function] to throw an error" for the other three | 36 passed (engine file) |
+| Central handling of database errors no service translated: P2002, P2003 and P2034 → 409, P2025 → 404, P1001, P1008 and connection failures → 503, anything else stays 500 | 7 failed, all `expected 500 to be …` or "error was logged"; 3 passed | 10 passed |
+| Shutdown time limit (`src/utils/shutdown.js`, used by `server.js`) | The test file could not load: `Cannot find module '../src/utils/shutdown.js'` | 6 passed |
+
+The red run's totals were 3 files failed, 11 tests failed, 35 passed. The 3 error-handler tests that passed at once ("keeps any other database error a logged 500", "never sends the raw database message to the client", "still prefers an ApiError raised by a service") guard behaviour that already existed, so they are verification tests, not red evidence. Green: 52 passed in the 3 files, then 282 in the full suite.
+
+Writing the README's admin instructions showed that the placeholders in `backend/.env.example` were accepted: an unedited `.env` would sign sessions with a published `JWT_SECRET`, and `db:create-admin` would create an admin with the published example password. Two tests read the placeholders from `.env.example` itself:
+
+- **Red:** `npx vitest run tests/env.test.js tests/createAdmin.test.js`: 2 failed (`expected +0 to be 1`: both commands exited 0), 4 passed.
+- **Green:** 6 passed, then 285 in the full suite. The check compared the developer's own `backend/.env` with the placeholders first (printing only true or false). Neither value is a placeholder, so local development is unaffected.
+
+**Shutdown on the real server.** A script started `src/server.js` on port 4123 against the development database. After `SIGTERM` it exited with code 0 in 5 ms. With a connection held open mid-request, it logged "Shutdown did not finish within 10000 ms, forcing exit" and exited with code 1 after 10,014 ms.
+
+### Component tests (frontend, written after the code)
+
+Vitest 4.1.12 (the backend's version), jsdom 29.1.1 and React Testing Library were added as development dependencies, with a separate `frontend/vitest.config.js`. jsdom 30 and later need Node.js 22.22, 24.15 or 26 and later, and do not support Node 25, which this project is developed on. The logic tests stay on `node --test`, and `npm test` runs both.
+
+| File | Tests | What it covers |
+| --- | --- | --- |
+| `src/pages/EventDetailsPage.test.jsx` | 6 | Booking the chosen quantity and showing the API's booking; signed-out visitors sent to log in with the quantity kept and nothing booked; the quantity restored after login without booking; a refused booking shows the API's reason and reloads; sold out; quantity limits |
+| `src/components/match/PreferencesForm.test.jsx` | 9 | Saving in the API's format (paise); loading saved preferences; client-side errors on the right field with focus; the API's field errors; other failures; reset; skip |
+| `src/components/routing/routeGuards.test.jsx` | 12 | `ProtectedRoute`, `AdminRoute` and `GuestRoute` for loading, signed-out, customer and admin sessions, including the return address and the refusal of addresses outside the app |
+
+These tests were written after the components, so they are not red-green evidence. To check that they can fail, each component was broken on purpose and the tests run, then the file was restored from git:
+
+| Deliberate break | Result |
+| --- | --- |
+| `ProtectedRoute` lets signed-out visitors in | 1 failed |
+| `AdminRoute` shows the dashboard to customers | 1 failed |
+| `GuestRoute` skips Gather Match onboarding after registering | 1 failed |
+| The booking ignores the chosen quantity | 1 failed |
+| A refused booking does not reload the event | 1 failed |
+| The preferences form sends invalid input | 2 failed |
+| The API's field errors are dropped | 1 failed |
+
+`git status` afterwards showed no change to any of the source files.
+
+### CI and setup from a fresh copy
+
+`.github/workflows/ci.yml` was parsed as YAML, and every script it calls was checked against the `package.json` files. Its steps were then run in two fresh copies of the files the repository would contain (`git ls-files -co --exclude-standard`, 260 files: no `node_modules`, `.env`, database or build output):
+
+| Step | Node.js 25.2.1 | Node.js 24.12.0 |
+| --- | --- | --- |
+| backend `npm ci` | exit 0, 0 vulnerabilities | exit 0, 0 vulnerabilities |
+| backend `npm run lint -- --deny-warnings` | exit 0 | exit 0 |
+| backend `npx --no-install prisma validate` | exit 0, valid | exit 0, valid |
+| backend `npm test` | exit 0, 285 passed | exit 0, 285 passed |
+| frontend `npm ci` | exit 0, 0 vulnerabilities | exit 0, 0 vulnerabilities |
+| frontend `npm test` | exit 0, 147 + 27 passed | exit 0, 147 + 27 passed |
+| frontend `npm run lint -- --deny-warnings` | exit 0 | exit 0 |
+| frontend `npm run build` | exit 0 | exit 0 |
+
+The only installation warning is the existing one: `prebuild-install@7.1.3` is deprecated (a dependency of `better-sqlite3`). The workflow itself runs on GitHub after the next push; its results are on the repository's Actions tab.
+
+The README's setup steps were then followed in the Node.js 25 copy, with its own new database:
+
+1. `cp .env.example .env`. Loading the configuration with the placeholder `JWT_SECRET` exits with code 1: "JWT_SECRET is still the example value from .env.example".
+2. A random `JWT_SECRET` was written into `.env` (not printed).
+3. `npm run db:deploy` applied the 3 migrations; `npm run db:status`: "Database schema is up to date!".
+4. `npm run db:create-admin` with the placeholder password exits with code 1; with a random password it prints "Created admin account admin@example.com.". The `ADMIN_PASSWORD` line was then removed, as the README advises.
+5. `npm run db:seed:demo`: "upserted 19 events".
+6. The API started on port 4200: health 200, 18 upcoming events, admin login 200 with role `ADMIN`. `SIGTERM`: exit 0.
+
+### Build and static checks
+
+| Check | Result |
+| --- | --- |
+| Backend `npm run test:coverage` | 285/285 passed (18 files, 12.49 s), nothing on stderr. Statements 96.91 %, branches 94.25 %, functions 97.84 %, lines 97.19 %. `shutdown.js` and `prismaErrors.js` at 100 % |
+| Frontend `npm test` | 147/147 logic tests (12 files, 47 suites), then 27/27 component tests (3 files) |
+| Lint, both apps, `--deny-warnings` | No findings |
+| `npm run build` | Exit 0. JS 486.15 kB (151.19 kB gzip), CSS 49.92 kB (9.64 kB gzip): both byte-identical to a build of commit `0da04e4`, so this phase changes nothing in the shipped frontend |
+| `prisma validate`, `db:status`, `migrate diff` | Valid; up to date; "No difference detected." |
+| `npm audit` | 0 vulnerabilities in each app |
+
+While checking the build, the CSS first came out 0.28 kB larger: Tailwind scans every project file for class names, and the word `container` in a component test added a `.container` rule. `src/index.css` now excludes test files (`@source not './**/*.test.{js,jsx}'`). After that the CSS was byte-identical to the previous build.
+
+### Screenshots and clean-up
+
+Screenshots 11 and 12 (`/for-you` at 1440 × 900) were captured with headless Google Chrome against the running app and the development database. A throwaway account was registered from the browser with a random password that was never printed, and it saved preferences of Music and Comedy, Mumbai, ₹0–₹1,000. The account was then deleted, and its preferences with it (`ON DELETE CASCADE`). The database had 2 users, 19 events, 1 booking, 0 saved preferences and 7,029 available seats before the capture and again afterwards.

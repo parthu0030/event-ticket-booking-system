@@ -1,5 +1,9 @@
 @import 'tailwindcss';
 
+/* Tailwind looks for class names in every project file. Test files are not part of the app,
+   so words in them (such as Testing Library's `container`) must not add CSS to the build. */
+@source not './**/*.test.{js,jsx}';
+
 /* Gather design tokens, exposed as Tailwind utilities (bg-canvas, text-ink, text-muted,
    border-line, bg-subtle, bg-accent, shadow-card, shadow-raised). */
 /* muted and accent are tuned to reach 4.5:1 contrast on every surface they sit on (white,
