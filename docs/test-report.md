@@ -1257,7 +1257,7 @@ On https://gather-event-booking.vercel.app after `cefd0b6` was deployed.
 | Save preferences: Music, Comedy, Mumbai | Toast "Preferences saved"; the summary rose in; Best Matches, Based on Your Interests and Happening in Your City appeared with scores 80, 76, 55, 51, 48 and 48 out of 100; all 6 grid cards revealed on scroll |
 | Afterwards | 18 upcoming events with 6,879 of 6,879 seats available, as before. No console errors |
 
-Left in production by these checks: the admin account's cancelled booking (cancelled bookings are kept on record) and its saved preferences.
+Afterwards, with the author's approval, the admin's preferences were removed with the page's own **Reset preferences** button: the toast said "Preferences reset", For You went back to "Coming up next", and `GET /api/users/me/preferences` answered `saved: false` with no interests, city or budget. Left in production by these checks: only the admin account's cancelled booking (cancelled bookings are kept on record).
 
 A side finding, not caused by Prompt 20: two interest chips clicked by script in the same instant registered only the second, because each click read the form state from before the other. A person cannot click that fast, and a separate click worked. The preferences form was not changed in this prompt.
 
