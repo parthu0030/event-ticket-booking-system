@@ -1,6 +1,6 @@
 # API documentation
 
-Base URL (development): `http://localhost:4000/api`
+Base URL: `http://localhost:4000/api` in development; `https://gather-event-booking.vercel.app/api` on the live site ([deployment-guide.md](deployment-guide.md))
 
 Every example response below was captured from the real API on 2026-12-11 (the session cookie and logout examples in a second capture after the authentication update). The capture ran the Express app in-process against the test database (`backend/prisma/test.db`), which is recreated on every `npm test`. It was not run against development data. The example records ("Asha Rao", "Docs Example Evening") were created for the capture and deleted afterwards. JWTs are shown as `"<jwt>"`.
 
@@ -9,6 +9,8 @@ Every example response below was captured from the real API on 2026-12-11 (the s
 **Gather Match (added in Prompt 14, 2026-12-11):** four more endpoints, [described below](#gather-match), bring the total to 21. Their examples were captured the same way, from the real Express app run in-process, but against a throwaway SQLite file that was deleted afterwards. The records shown ("Asha Rao", "Docs Example Jazz Night", "Docs Example Hack Day") were created for that capture. All backend tests, now 262, pass. The algorithm behind the scores is explained in [gather-match.md](gather-match.md).
 
 **Final improvements (Prompt 16, 2026-12-12):** no endpoint was added or changed. The error handler gained the database fallbacks in [Common error responses](#common-error-responses). All 285 backend tests pass.
+
+**Deployment (Prompts 18 and 19, 2026-12-12):** no endpoint was added or changed. The API now also runs live, on a Turso database. Turso reports duplicate records and protected deletes in a different form from a local SQLite file; they are still answered 409 exactly as documented here, which was checked on the live site ([test-report.md](test-report.md#phase-18-production-deployment)). All 297 backend tests pass.
 
 ## Contents
 

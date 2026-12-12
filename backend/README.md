@@ -2,7 +2,7 @@
 
 REST API for the Gather event ticket booking system, built with Express 5, Prisma 7 and SQLite.
 
-> **Status:** implemented and tested. Authentication with `USER` (customer) and `ADMIN` roles and HttpOnly cookie sessions, events (listing, search, filters, admin CRUD, add seats) and bookings (book, history, cancel) are complete, as is Gather Match (saved preferences and rule-based recommendations, [docs/gather-match.md](../docs/gather-match.md)). 285 Vitest tests, most of them through Supertest, pass (2026-12-12), and Oxlint reports no findings. Every endpoint is documented in [docs/api-documentation.md](../docs/api-documentation.md).
+> **Status:** implemented and tested. Authentication with `USER` (customer) and `ADMIN` roles and HttpOnly cookie sessions, events (listing, search, filters, admin CRUD, add seats) and bookings (book, history, cancel) are complete, as is Gather Match (saved preferences and rule-based recommendations, [docs/gather-match.md](../docs/gather-match.md)). 297 Vitest tests, most of them through Supertest, pass (2026-12-12), and Oxlint reports no findings. It runs live on Render with a Turso database ([docs/deployment-guide.md](../docs/deployment-guide.md)). Every endpoint is documented in [docs/api-documentation.md](../docs/api-documentation.md).
 
 ## Requirements
 
@@ -227,7 +227,7 @@ See [docs/database-design.md](../docs/database-design.md) for the schema.
 - Tests use their own database (`prisma/test.db`). The Vitest global setup deletes it and applies all migrations before each run, and deletes it again afterwards, so no test data is left on disk and development data is never touched.
 - `tests/setup/resetDatabase.js` first checks that the configured database is `prisma/test.db` and stops the whole run otherwise. Then each test starts from empty tables. Records are created with the helpers in `tests/helpers/factories.js`.
 - Test files run sequentially because they share one SQLite file.
-- 285 tests in 18 files, all passing (2026-12-12), with 96.91 % statement coverage. The final results are in [docs/test-report.md](../docs/test-report.md#final-run-for-submission). The red-green history is in [docs/test-report.md](../docs/test-report.md), and the Prompt 10 audit in [docs/tdd-evidence.md](../docs/tdd-evidence.md).
+- 297 tests in 20 files, all passing (2026-12-12), with 96.81 % statement coverage. The final results are in [docs/test-report.md](../docs/test-report.md#final-run-for-submission). The red-green history is in [docs/test-report.md](../docs/test-report.md), and the Prompt 10 audit in [docs/tdd-evidence.md](../docs/tdd-evidence.md).
 
 ```bash
 npm test

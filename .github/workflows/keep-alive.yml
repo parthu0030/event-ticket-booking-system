@@ -1,0 +1,41 @@
+# Once a day, calls the live API's health check (which runs a database query) and reads the
+# public events list (which reads rows from the database).
+#
+# Why: Turso archives a free-plan database after 10 days of inactivity, and an archived database
+# has to be unarchived by hand (`turso group unarchive default`) before the site works again.
+# Turso's documentation does not define what counts as activity, so this is a safeguard, not a
+# guarantee. It does not stop Render's free instance from sleeping after 15 minutes without
+# traffic; only a paid instance does that.
+#
+# Only public, read-only endpoints are called, so no secrets or token permissions are needed.
+# GitHub pauses scheduled workflows in public repositories after 60 days without repository
+# activity; if that happens, enable it again from the repository's Actions tab.
+name: Keep-alive
+
+on:
+  schedule:
+    - cron: '23 4 * * *' # every day at 04:23 UTC (09:53 in India)
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  ping:
+    name: Ping the live API
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      SITE_URL: https://gather-event-booking.vercel.app
+    steps:
+      # The first request may wake the sleeping Render instance, which takes about a minute,
+      # so curl retries until the API answers.
+      - name: Health check (runs a database query)
+        run: >-
+          curl --fail --silent --show-error --retry 6 --retry-delay 15 --retry-all-errors
+          --max-time 90 "$SITE_URL/api/health"
+
+      - name: Read the events list (reads rows from the database)
+        run: >-
+          curl --fail --silent --show-error --retry 3 --retry-delay 10 --retry-all-errors
+          --max-time 60 --output /dev/null --write-out 'Events list: HTTP %{http_code}\n'
+          "$SITE_URL/api/events"
