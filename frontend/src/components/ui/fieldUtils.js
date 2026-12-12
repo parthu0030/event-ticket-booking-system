@@ -1,5 +1,5 @@
 const FIELD_BASE =
-  'w-full rounded-lg border bg-white text-sm text-ink placeholder:text-neutral-500 transition-colors focus:ring-2 focus:outline-none disabled:bg-subtle disabled:text-muted';
+  'w-full rounded-lg border bg-white text-sm text-ink placeholder:text-neutral-500 transition-[border-color,box-shadow,background-color] focus:ring-2 focus:outline-none disabled:bg-subtle disabled:text-muted';
 
 // Shared input styling. Exactly one set of border colours is applied, so the error
 // state never competes with the default one. Callers add their own padding and height.

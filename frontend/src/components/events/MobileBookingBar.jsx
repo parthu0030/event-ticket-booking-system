@@ -60,7 +60,9 @@ export default function MobileBookingBar({
               </span>
               <span>
                 <span className="text-muted">Total </span>
-                <span className="font-semibold tabular-nums">{formatPrice(event.priceInPaise * quantity)}</span>
+                <span key={quantity} className="inline-block animate-tick font-semibold tabular-nums">
+                  {formatPrice(event.priceInPaise * quantity)}
+                </span>
               </span>
             </p>
             <div className="flex items-center gap-3">

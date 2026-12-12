@@ -1,4 +1,5 @@
 import { Link } from 'react-router';
+import useReveal from '../../hooks/useReveal.js';
 import { isPastEvent } from '../../utils/events.js';
 import { formatAmount, formatDayAndTime, formatShortDate, pluralize } from '../../utils/format.js';
 import EventImage from '../events/EventImage.jsx';
@@ -11,15 +12,18 @@ export default function BookingCard({ booking, onViewDetails, onCancel }) {
   const { event } = booking;
   const eventEnded = isPastEvent(event);
   const cancelled = booking.status === 'CANCELLED';
+  const revealRef = useReveal();
 
   return (
     <article
+      ref={revealRef}
+      data-reveal=""
       data-booking-id={booking.id}
-      className="flex flex-col gap-5 rounded-xl border border-line bg-white p-4 sm:flex-row sm:p-5"
+      className="flex flex-col gap-5 rounded-xl border border-line bg-white p-4 transition-[border-color,box-shadow] hover:border-neutral-300 hover:shadow-card sm:flex-row sm:p-5"
     >
       <Link
         to={`/events/${event.id}`}
-        className="block aspect-[16/9] shrink-0 overflow-hidden rounded-lg bg-subtle sm:aspect-[4/3] sm:w-44"
+        className="group block aspect-[16/9] shrink-0 overflow-hidden rounded-lg bg-subtle sm:aspect-[4/3] sm:w-44"
         tabIndex={-1}
         aria-hidden="true"
       >
@@ -28,7 +32,7 @@ export default function BookingCard({ booking, onViewDetails, onCancel }) {
           alt=""
           category={event.category}
           width={500}
-          className={`size-full ${cancelled ? 'grayscale' : ''}`}
+          className={`size-full group-hover:scale-[1.04] ${cancelled ? 'grayscale' : ''}`}
         />
       </Link>
 

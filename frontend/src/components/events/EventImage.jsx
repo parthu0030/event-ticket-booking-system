@@ -7,8 +7,13 @@ import CategoryIcon from './CategoryIcon.jsx';
 // With `sizes` (the width the image is shown at), resizable photos get a srcset up to
 // `width` pixels, so phones download smaller files. `priority` is for the image at the
 // top of the page: it loads at once and first.
+// Other photos fade in once they have loaded, instead of painting in line by line.
+// The photo owns its transition (opacity, scale, filter), so callers add only the change,
+// such as group-hover:scale-[1.04], never a transition-* class of their own.
 export default function EventImage({ src, alt, category, width = 800, sizes, priority = false, className = '' }) {
   const [failedSrc, setFailedSrc] = useState(null);
+  const [loadedSrc, setLoadedSrc] = useState(null);
+  const faded = !priority && loadedSrc !== src;
 
   if (!src || failedSrc === src) {
     return (
@@ -31,7 +36,12 @@ export default function EventImage({ src, alt, category, width = 800, sizes, pri
       fetchPriority={priority ? 'high' : undefined}
       decoding="async"
       onError={() => setFailedSrc(src)}
-      className={`bg-subtle object-cover ${className}`}
+      onLoad={() => setLoadedSrc(src)}
+      // A cached photo can finish loading before React listens for it.
+      ref={(image) => {
+        if (image?.complete && image.naturalWidth > 0) setLoadedSrc(src);
+      }}
+      className={`bg-subtle object-cover transition-[opacity,scale,filter] duration-700 ease-out-expo ${faded ? 'opacity-0' : ''} ${className}`}
     />
   );
 }

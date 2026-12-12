@@ -17,7 +17,7 @@ export default function EventGrid({ events, isLoading = false, skeletonCount = 8
         ? Array.from({ length: skeletonCount }, (_, index) => (
             <EventCardSkeleton key={index} imageClassName={explore ? 'aspect-[3/2] sm:aspect-[4/5]' : undefined} />
           ))
-        : events.map((event) => <EventCard key={event.id} event={event} variant={explore ? 'explore' : 'poster'} />)}
+        : events.map((event) => <EventCard key={event.id} event={event} variant={explore ? 'explore' : 'poster'} reveal />)}
     </div>
   );
 }

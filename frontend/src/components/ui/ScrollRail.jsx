@@ -1,5 +1,6 @@
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
+import useReveal from '../../hooks/useReveal.js';
 import SectionHeader from '../events/SectionHeader.jsx';
 
 const arrowClass =
@@ -9,6 +10,7 @@ const arrowClass =
 // up, arrow buttons scroll by roughly one screen of items. Children set their own widths.
 export default function ScrollRail({ id, title, description, linkTo, linkLabel, children }) {
   const trackRef = useRef(null);
+  const revealRef = useReveal();
   const [edges, setEdges] = useState({ atStart: true, atEnd: true });
 
   const measure = useCallback(() => {
@@ -33,7 +35,7 @@ export default function ScrollRail({ id, title, description, linkTo, linkLabel, 
   }
 
   return (
-    <section aria-labelledby={id}>
+    <section ref={revealRef} data-reveal="" aria-labelledby={id}>
       <SectionHeader id={id} title={title} description={description} linkTo={linkTo} linkLabel={linkLabel}>
         {!(edges.atStart && edges.atEnd) && (
           <div className="hidden gap-2 md:flex">
@@ -49,7 +51,7 @@ export default function ScrollRail({ id, title, description, linkTo, linkLabel, 
       <div
         ref={trackRef}
         onScroll={measure}
-        className="-mx-4 flex snap-x snap-mandatory scroll-px-4 gap-4 overflow-x-auto px-4 pb-1 scrollbar-none sm:-mx-6 sm:scroll-px-6 sm:px-6 lg:mx-0 lg:scroll-px-0 lg:gap-6 lg:px-0"
+        className="-mx-4 flex snap-x snap-mandatory scroll-px-4 gap-4 overflow-x-auto overscroll-x-contain px-4 pb-1 scrollbar-none sm:-mx-6 sm:scroll-px-6 sm:px-6 lg:mx-0 lg:scroll-px-0 lg:gap-6 lg:px-0"
       >
         {children}
       </div>

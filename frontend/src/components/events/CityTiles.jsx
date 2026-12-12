@@ -2,6 +2,7 @@ import { ArrowUpRight, MapPin } from 'lucide-react';
 import { Link } from 'react-router';
 import useCity from '../../hooks/useCity.js';
 import { pluralize } from '../../utils/format.js';
+import Reveal from '../ui/Reveal.jsx';
 import Skeleton from '../ui/Skeleton.jsx';
 import SectionHeader from './SectionHeader.jsx';
 
@@ -53,7 +54,7 @@ export default function CityTiles({ events, isLoading = false }) {
               const shown = categories.slice(0, MAX_CATEGORIES_SHOWN);
               const more = categories.length - shown.length;
               return (
-                <li key={name}>
+                <Reveal as="li" key={name}>
                   <Link
                     to="/events"
                     onClick={() => setCity(name)}
@@ -71,7 +72,7 @@ export default function CityTiles({ events, isLoading = false }) {
                       ) : (
                         <ArrowUpRight
                           aria-hidden="true"
-                          className="size-5 text-muted transition-colors group-hover:text-ink"
+                          className="size-5 text-muted transition group-hover:text-ink motion-safe:group-hover:translate-x-0.5 motion-safe:group-hover:-translate-y-0.5"
                         />
                       )}
                     </span>
@@ -82,7 +83,7 @@ export default function CityTiles({ events, isLoading = false }) {
                       {more > 0 && ` · +${more} more`}
                     </span>
                   </Link>
-                </li>
+                </Reveal>
               );
             })}
       </ul>

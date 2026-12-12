@@ -1,7 +1,7 @@
 export default function FieldMessage({ id, error, hint }) {
   if (error) {
     return (
-      <p id={`${id}-error`} className="mt-1.5 text-sm text-accent">
+      <p key={error} id={`${id}-error`} className="mt-1.5 animate-message-in text-sm text-accent">
         {error}
       </p>
     );

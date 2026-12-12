@@ -92,9 +92,15 @@ export default function FeaturedCarousel({ events }) {
         if (Math.abs(distance) >= SWIPE_THRESHOLD_PX) go(distance < 0 ? 1 : -1);
       }}
     >
+      {/* The blurred backdrop fades in with each slide and, on large screens, drifts very
+          slowly (motion-safe only; skipped on phones to spare their GPUs). */}
       {current.imageUrl && (
-        <div aria-hidden="true" className="absolute inset-0">
-          <img src={imageVariant(current.imageUrl, 320)} alt="" className="size-full scale-125 object-cover blur-3xl" />
+        <div key={current.id} aria-hidden="true" className="absolute inset-0 animate-fade-in [animation-duration:900ms]">
+          <img
+            src={imageVariant(current.imageUrl, 320)}
+            alt=""
+            className="size-full scale-125 object-cover blur-3xl motion-safe:lg:animate-drift"
+          />
           <div className="absolute inset-0 bg-white/75" />
         </div>
       )}
@@ -110,30 +116,42 @@ export default function FeaturedCarousel({ events }) {
             className="grid items-center gap-7 lg:grid-cols-[minmax(0,1fr)_minmax(0,22rem)] lg:gap-16 lg:px-12"
           >
             <div className="order-2 lg:order-1">
-              <p className="flex flex-wrap items-center gap-2.5 text-xs font-semibold tracking-wider uppercase">
+              <p className="flex animate-fade-up flex-wrap items-center gap-2.5 text-xs font-semibold tracking-wider uppercase">
                 <span className={`rounded-full px-2.5 py-1 ${current.isFeatured ? 'bg-accent text-white' : 'bg-ink text-white'}`}>
                   {current.isFeatured ? 'Featured' : 'Coming up'}
                 </span>
                 <span className="text-muted">{current.category}</span>
               </p>
-              <p className="mt-4 text-sm font-semibold text-accent sm:text-base">{formatDayAndTime(current.date)}</p>
-              <h2 className="mt-2 text-3xl leading-[1.08] font-bold tracking-tight text-balance sm:text-4xl lg:text-[52px]">
+              <p className="mt-4 animate-fade-up text-sm font-semibold text-accent [animation-delay:70ms] sm:text-base">
+                {formatDayAndTime(current.date)}
+              </p>
+              <h2 className="mt-2 animate-fade-up text-3xl leading-[1.08] font-bold tracking-tight text-balance [--rise:26px] [animation-delay:120ms] sm:text-4xl lg:text-[52px]">
                 {current.name}
               </h2>
-              <p className="mt-3 text-base font-medium sm:text-xl">
+              <p className="mt-3 animate-fade-up text-base font-medium [animation-delay:190ms] sm:text-xl">
                 {current.venue}, {current.city}
               </p>
-              <p className="mt-5 text-base font-semibold sm:text-lg">
+              <p className="mt-5 animate-fade-up text-base font-semibold [animation-delay:250ms] sm:text-lg">
                 {formatPrice(current.priceInPaise)}
                 {current.priceInPaise > 0 && <span className="text-sm font-normal text-muted"> per ticket</span>}
               </p>
-              <Button to={`/events/${current.id}`} size="xl" rounded="xl" className="mt-6 sm:h-14 sm:px-10">
+              <Button
+                to={`/events/${current.id}`}
+                size="xl"
+                rounded="xl"
+                className="mt-6 animate-fade-up [animation-delay:310ms] hover:shadow-lifted sm:h-14 sm:px-10"
+              >
                 View event details
-                <ArrowRight aria-hidden="true" className="size-5" />
+                <ArrowRight aria-hidden="true" className="size-5 transition-transform duration-300 ease-out-expo group-hover/button:translate-x-1" />
               </Button>
             </div>
 
-            <Link to={`/events/${current.id}`} tabIndex={-1} aria-hidden="true" className="order-1 block lg:order-2">
+            <Link
+              to={`/events/${current.id}`}
+              tabIndex={-1}
+              aria-hidden="true"
+              className="order-1 block animate-image-in lg:order-2"
+            >
               <EventImage
                 src={current.imageUrl}
                 alt=""

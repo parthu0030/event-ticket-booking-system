@@ -34,6 +34,10 @@ const LONG_DESCRIPTION = 420;
 function DetailsSkeleton() {
   return (
     <Container className="py-8 sm:py-10">
+      {/* Marks the page as loading, for assistive technology and for ScrollManager. */}
+      <div aria-busy="true" className="sr-only">
+        Loading event
+      </div>
       <Skeleton className="h-4 w-24" />
       <Skeleton className="mt-6 h-10 w-3/4 max-w-xl" />
       <Skeleton className="mt-3 h-5 w-64" />
@@ -208,7 +212,7 @@ export default function EventDetailsPage() {
           )}
         </div>
 
-        <header className="mt-5">
+        <header className="mt-5 animate-fade-up">
           <div className="flex flex-wrap items-center gap-2">
             <Badge>
               <CategoryIcon category={event.category} aria-hidden="true" className="size-3.5" strokeWidth={2} />
@@ -224,18 +228,21 @@ export default function EventDetailsPage() {
           </p>
         </header>
 
-        <EventImage
-          src={event.imageUrl}
-          alt={event.name}
-          category={event.category}
-          width={1800}
-          sizes="(min-width: 1280px) 1216px, 100vw"
-          priority
-          className="mt-6 aspect-[4/3] w-full rounded-2xl sm:aspect-[2/1] lg:aspect-[21/9]"
-        />
+        {/* The photo settles into its frame: it scales down inside a clipped, rounded box. */}
+        <div className="mt-6 animate-fade-in overflow-hidden rounded-2xl [animation-delay:60ms]">
+          <EventImage
+            src={event.imageUrl}
+            alt={event.name}
+            category={event.category}
+            width={1800}
+            sizes="(min-width: 1280px) 1216px, 100vw"
+            priority
+            className="aspect-[4/3] w-full animate-image-in sm:aspect-[2/1] lg:aspect-[21/9]"
+          />
+        </div>
 
         <div className="mt-8 grid gap-10 lg:mt-10 lg:grid-cols-[minmax(0,1fr)_380px] lg:gap-14">
-          <div className="min-w-0 space-y-10">
+          <div className="min-w-0 animate-rise space-y-10 [animation-delay:160ms]">
             <EventInfoCard event={event} className="lg:hidden" />
 
             <About description={event.description} />
@@ -286,7 +293,7 @@ export default function EventDetailsPage() {
             </section>
           </div>
 
-          <aside className="hidden lg:block">
+          <aside className="hidden animate-rise [animation-delay:240ms] lg:block">
             <div className="sticky top-32 space-y-4">
               <BookingPanel {...bookingProps} />
               <EventInfoCard event={event} />

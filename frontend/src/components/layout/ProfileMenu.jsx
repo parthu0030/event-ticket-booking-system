@@ -15,7 +15,7 @@ function initials(name) {
 }
 
 const itemClass =
-  'flex w-full items-center gap-3 rounded-lg px-3 py-2 text-sm hover:bg-subtle focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ink disabled:cursor-not-allowed disabled:opacity-60';
+  'flex w-full items-center gap-3 rounded-lg px-3 py-2 text-sm transition-colors hover:bg-subtle focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ink disabled:cursor-not-allowed disabled:opacity-60';
 
 // Account dropdown in the navbar. A disclosure (button plus panel of links) rather than an
 // ARIA menu, so Tab moves through it as usual; Esc closes it and returns focus to the button.
@@ -83,7 +83,7 @@ export default function ProfileMenu({ compact = false }) {
       {open && (
         <div
           id={panelId}
-          className="absolute right-0 z-50 mt-2 w-64 rounded-xl border border-line bg-white p-2 shadow-raised"
+          className="absolute right-0 z-50 mt-2 w-64 origin-top-right animate-menu-in rounded-xl border border-line bg-white p-2 shadow-raised"
         >
           <div className="border-b border-line px-3 pt-2 pb-3">
             <div className="flex items-center justify-between gap-2">

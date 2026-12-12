@@ -350,7 +350,7 @@ export default function ExploreEventsPage() {
       <div className="mt-6 lg:mt-8 lg:grid lg:grid-cols-[17rem_minmax(0,1fr)] lg:items-start lg:gap-10">
         <aside
           aria-labelledby="explore-filters-heading"
-          className="hidden rounded-2xl border border-line bg-white lg:sticky lg:top-36 lg:flex lg:max-h-[calc(100dvh-10.5rem)] lg:flex-col"
+          className="hidden animate-rise rounded-2xl border border-line bg-white [animation-delay:80ms] lg:sticky lg:top-36 lg:flex lg:max-h-[calc(100dvh-10.5rem)] lg:flex-col"
         >
           <div className="flex items-center justify-between gap-3 border-b border-line px-5 py-4">
             <h2 id="explore-filters-heading" className="text-base font-semibold">

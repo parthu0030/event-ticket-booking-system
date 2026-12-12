@@ -3,7 +3,7 @@ export default function EmptyState({ icon: Icon, title, description, action, hea
   const Heading = `h${headingLevel}`;
   return (
     <div
-      className={`flex flex-col items-center rounded-xl border border-line bg-white px-6 py-14 text-center ${className}`}
+      className={`flex animate-rise flex-col items-center rounded-xl border border-line bg-white px-6 py-14 text-center ${className}`}
     >
       {Icon && (
         <span className="flex size-12 items-center justify-center rounded-full bg-subtle">

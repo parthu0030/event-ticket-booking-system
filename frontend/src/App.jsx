@@ -1,6 +1,6 @@
 import { lazy } from 'react';
 import { Navigate, Route, Routes, useLocation } from 'react-router';
-import ScrollToTop from './components/layout/ScrollToTop.jsx';
+import ScrollManager from './components/layout/ScrollManager.jsx';
 import AdminRoute from './components/routing/AdminRoute.jsx';
 import GuestRoute from './components/routing/GuestRoute.jsx';
 import ProtectedRoute from './components/routing/ProtectedRoute.jsx';
@@ -33,7 +33,7 @@ function BookingsRedirect() {
 export default function App() {
   return (
     <>
-      <ScrollToTop />
+      <ScrollManager />
       <Routes>
         <Route element={<MainLayout />}>
           {/* Public */}

@@ -21,7 +21,7 @@ function tabClass({ isActive }) {
     'relative flex h-11 shrink-0 items-center gap-2 text-sm font-medium transition-colors',
     'focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-ink',
     isActive
-      ? 'text-ink after:absolute after:inset-x-0 after:bottom-0 after:h-0.5 after:rounded-full after:bg-accent'
+      ? 'text-ink after:absolute after:inset-x-0 after:bottom-0 after:h-0.5 after:origin-left after:animate-grow-x after:rounded-full after:bg-accent'
       : 'text-muted hover:text-ink',
   ].join(' ');
 }

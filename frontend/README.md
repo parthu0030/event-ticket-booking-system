@@ -2,7 +2,7 @@
 
 React + Vite client for the Gather event ticket booking system.
 
-> **Status:** implemented and connected to the real API. Every page loads its data from the backend: there is no hard-coded or mock event data in the app. Oxlint reports no warnings, the production build passes, and the main flows were checked in the browser (see [docs/test-report.md](../docs/test-report.md#phase-4-frontend-verification)). 147 unit tests (`npm run test:unit`, all passing on 2026-12-12) cover the pure logic: the Explore and My bookings filters and sorting, the cancellation rule, the post-login redirect, the registration rules, the admin event list and form, page metadata, `robots.txt`, image sizes, and the Gather Match preference form and sections ([docs/gather-match.md](../docs/gather-match.md)). 27 component tests (`npm run test:components`) render the booking flow, the Gather Match preferences form and the route guards in jsdom, with the API services mocked. Other pages and components were checked by hand; see [docs/ui-ux-audit.md](../docs/ui-ux-audit.md).
+> **Status:** implemented and connected to the real API. Every page loads its data from the backend: there is no hard-coded or mock event data in the app. Oxlint reports no warnings, the production build passes, and the main flows were checked in the browser (see [docs/test-report.md](../docs/test-report.md#phase-4-frontend-verification)). 165 unit tests (`npm run test:unit`, all passing on 2026-12-12) cover the pure logic: the Explore and My bookings filters and sorting, the cancellation rule, the post-login redirect, the registration rules, the admin event list and form, page metadata, `robots.txt`, image sizes, the Gather Match preference form and sections ([docs/gather-match.md](../docs/gather-match.md)), and the motion timing and scroll rules. 45 component tests (`npm run test:components`) render the booking flow, the Gather Match preferences form, the route guards, the dialog's closing animation, scroll restoration and scroll reveals in jsdom, with the API services mocked. Other pages and components were checked by hand; see [docs/ui-ux-audit.md](../docs/ui-ux-audit.md).
 
 ## Requirements
 
@@ -83,7 +83,7 @@ Route guards (`src/components/routing`):
 
 | Service (`src/services`) | Endpoints |
 | --- | --- |
-| `api.js` | Shared Axios instance: base URL from `VITE_API_URL`, sends the session cookie (`withCredentials`), 60 s timeout (the free API host can take about a minute to wake up). A 401 outside login and register ends the session |
+| `api.js` | Shared Axios instance: base URL from `VITE_API_URL`, sends the session cookie (`withCredentials`), 60 s timeout (Render says its free API host can take 50 seconds or more to wake up). A 401 outside login and register ends the session |
 | `authService.js` | `POST /auth/register`, `POST /auth/login`, `POST /auth/logout`, `GET /auth/me`. Returns only the user; the token in the response body is ignored |
 | `eventService.js` | `GET /events`, `GET /events/search`, `GET /events/cities`, `GET /events/:id`, `GET /events/recommendations`, and the admin `POST /events`, `PUT /events/:id`, `DELETE /events/:id`, `POST /events/:id/add-seats` |
 | `bookingService.js` | `POST /events/:id/book`, `GET /bookings/me`, `POST /bookings/:id/cancel` |
@@ -195,9 +195,10 @@ frontend/
 ├── public/                     Static files (favicon)
 ├── src/
 │   ├── components/
-│   │   ├── ui/                 Button, Badge, Dialog, Alert, form fields, FilterChip, ScrollRail, Skeleton, Spinner, EmptyState, ErrorState
+│   │   ├── ui/                 Button, Badge, Dialog, Alert, form fields, FilterChip, ScrollRail, Skeleton, Spinner, EmptyState, ErrorState,
+│   │   │                       Reveal (scroll reveal); Dialog.test.jsx, Reveal.test.jsx
 │   │   ├── layout/             Navbar (tabs, search trigger), CityPicker, LocationSelector (Explore's city field), Footer,
-│   │   │                       Container, PageHeader, ProfileMenu, Wordmark
+│   │   │                       Container, PageHeader, ProfileMenu, Wordmark, ScrollManager (+ ScrollManager.test.jsx), PageTransition
 │   │   ├── search/             SearchDialog (live search with keyboard navigation)
 │   │   ├── explore/            CategoryNav, SortSelect, ActiveFilters (Explore page)
 │   │   ├── events/             EventCard, EventGrid, EventRail, FeaturedCarousel, CategoryTiles, CityTiles, QuickFilters, EventFilters (filter panel),
@@ -207,14 +208,14 @@ frontend/
 │   │   ├── match/              Gather Match: PreferencesForm (+ PreferencesForm.test.jsx), PreferenceSummary, MatchCollage, MatchPromo (homepage band)
 │   │   └── routing/            ProtectedRoute, AdminRoute, GuestRoute (+ routeGuards.test.jsx)
 │   ├── context/                AuthProvider, CityProvider, ToastProvider
-│   ├── hooks/                  useAuth, useCity, useToast, useAsync, usePageMeta (title, meta tags, JSON-LD), useLogout
+│   ├── hooks/                  useAuth, useCity, useToast, useAsync, usePageMeta (title, meta tags, JSON-LD), useLogout, useReveal, useCountUp
 │   ├── layouts/                MainLayout, AuthLayout, AdminLayout
 │   ├── pages/                  Route-level pages (admin pages in pages/admin); EventDetailsPage.test.jsx covers the booking flow
 │   ├── services/               API access (see above)
-│   ├── utils/                  Formatting (₹ from paise, dates), categories, date and price ranges, event status helpers, post-login redirect, My bookings filters, admin events list (adminEvents.js), Gather Match form and sections (gatherMatch.js)
+│   ├── utils/                  Formatting (₹ from paise, dates), categories, date and price ranges, event status helpers, post-login redirect, My bookings filters, admin events list (adminEvents.js), Gather Match form and sections (gatherMatch.js), motion timing and scroll rules (motion.js)
 │   ├── App.jsx                 Route definitions
 │   ├── main.jsx                Entry point and providers
-│   └── index.css               Tailwind import (test files excluded from class scanning) and design tokens
+│   └── index.css               Tailwind import (test files excluded from class scanning), design tokens, motion tokens and keyframes
 ├── index.html
 ├── vite.config.js
 ├── vitest.config.js            Component tests: jsdom, *.test.jsx only
@@ -250,7 +251,7 @@ Tokens are defined once in `src/index.css` with Tailwind 4's `@theme`. The secon
 
 - The accent is used sparingly: event dates, status badges and focus or error states.
 - Primary actions are black.
-- No gradients, no glass effects and few shadows.
+- No gradients (apart from the loading shimmer), no glass effects and few shadows.
 
 Accessibility and responsiveness:
 
@@ -258,7 +259,24 @@ Accessibility and responsiveness:
 - Small controls (carousel dots, "View all" links) have enlarged tap areas.
 - There is a skip link, visible focus rings and labelled form fields.
 - Dialogs use the native `<dialog>` element.
-- The carousel respects `prefers-reduced-motion`.
+- Every animation respects `prefers-reduced-motion` (see [Motion and scrolling](#motion-and-scrolling)).
+
+## Motion and scrolling
+
+Motion is meant to be felt rather than noticed: short, eased, and built from opacity and transforms only. There is no animation library; how it fits together is described in [docs/architecture.md](../docs/architecture.md#motion-and-scrolling).
+
+| Where | What moves |
+| --- | --- |
+| Whole site | Smooth scrolling to `#sections`; a new page opens at the top; Back and Forward return to the earlier position; a short fade between pages; menus, toasts and dialogs animate in and out |
+| Homepage | The featured slide's text rises line by line, its image settles in, the blurred backdrop drifts slowly (desktop only); rails, city tiles and the Gather Match band fade up as they scroll into view |
+| Explore | Event cards fade up in a stagger, lift on hover and zoom their image; the filter panel rises in; the phone filter sheet slides up; loading cards shimmer |
+| Event details | Header, image, content and booking card enter in sequence; the quantity and total tick up or down; the confirmation's check mark pops in |
+| Log in and Register | The card rises in, and the form rises in again when switching between them; field errors slide in |
+| My bookings | Booking cards fade up; a cancelled badge fades in |
+| Admin | Overview sections rise in and the figures count up; table rows highlight on hover; phone cards fade up |
+| Gather Match | The editor and summary rise in; recommendation cards fade up |
+
+Tokens and keyframes live in `src/index.css`; the timing helpers and scroll rules in `src/utils/motion.js` are unit tested. With reduced motion, nothing slides, zooms, drifts or counts up, smooth scrolling is off, and only short fades remain.
 
 ## Images
 

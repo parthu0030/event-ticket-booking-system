@@ -47,11 +47,19 @@ export default function BookingPanel({
               <dt className="text-muted">
                 {formatPrice(event.priceInPaise)} × {quantity}
               </dt>
-              <dd>{formatAmount(total)}</dd>
+              <dd className="overflow-hidden">
+                <span key={total} className="inline-block animate-tick">
+                  {formatAmount(total)}
+                </span>
+              </dd>
             </div>
             <div className="flex justify-between gap-4 text-base font-semibold">
               <dt>Total</dt>
-              <dd>{formatAmount(total)}</dd>
+              <dd className="overflow-hidden">
+                <span key={total} className="inline-block animate-tick">
+                  {formatAmount(total)}
+                </span>
+              </dd>
             </div>
           </dl>
 

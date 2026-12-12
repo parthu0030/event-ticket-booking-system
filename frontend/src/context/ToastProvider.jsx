@@ -3,12 +3,15 @@ import { useCallback, useMemo, useState } from 'react';
 import { ToastContext } from './toastContext.js';
 
 const TOAST_DURATION_MS = 4500;
+// How long a dismissed toast takes to fade out before it is removed.
+const LEAVE_MS = 200;
 
 export default function ToastProvider({ children }) {
   const [toasts, setToasts] = useState([]);
 
   const dismissToast = useCallback((id) => {
-    setToasts((current) => current.filter((toast) => toast.id !== id));
+    setToasts((current) => current.map((toast) => (toast.id === id ? { ...toast, leaving: true } : toast)));
+    setTimeout(() => setToasts((current) => current.filter((toast) => toast.id !== id)), LEAVE_MS);
   }, []);
 
   const showToast = useCallback(
@@ -36,7 +39,9 @@ export default function ToastProvider({ children }) {
             <div
               key={toast.id}
               role="status"
-              className="pointer-events-auto flex w-full max-w-sm items-start gap-3 rounded-xl border border-line bg-white p-4 shadow-raised"
+              className={`pointer-events-auto flex w-full max-w-sm animate-toast-in items-start gap-3 rounded-xl border border-line bg-white p-4 shadow-raised transition duration-200 ${
+                toast.leaving ? 'opacity-0 motion-safe:translate-y-1 motion-safe:scale-[0.98]' : ''
+              }`}
             >
               <Icon
                 aria-hidden="true"

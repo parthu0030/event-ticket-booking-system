@@ -25,7 +25,7 @@ export default function CategoryTiles({ events, isLoading = false }) {
           key={tile.name}
           to={`/events?category=${encodeURIComponent(tile.name)}`}
           aria-label={isLoading ? tile.name : `${tile.name}: ${tile.count ? pluralize(tile.count, 'upcoming event') : 'no upcoming events'}`}
-          className={`group flex flex-col overflow-hidden rounded-2xl border border-line bg-white transition-colors hover:border-neutral-400 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink ${TILE_WIDTH}`}
+          className={`group flex flex-col overflow-hidden rounded-2xl border border-line bg-white transition-[border-color,box-shadow] hover:border-neutral-400 hover:shadow-card focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink ${TILE_WIDTH}`}
         >
           <span className="flex flex-1 flex-col justify-center px-3 pt-3.5 pb-3 text-center">
             <span className="text-sm leading-tight font-semibold">{tile.name}</span>
@@ -41,7 +41,7 @@ export default function CategoryTiles({ events, isLoading = false }) {
               alt=""
               category={tile.name}
               width={400}
-              className="size-full transition-transform duration-500 group-hover:scale-[1.04]"
+              className="size-full group-hover:scale-[1.04]"
             />
           </span>
         </Link>

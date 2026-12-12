@@ -1,6 +1,7 @@
 import { Outlet } from 'react-router';
 import Footer from '../components/layout/Footer.jsx';
 import Navbar from '../components/layout/Navbar.jsx';
+import PageTransition from '../components/layout/PageTransition.jsx';
 
 export default function MainLayout({ children }) {
   return (
@@ -13,7 +14,7 @@ export default function MainLayout({ children }) {
       </a>
       <Navbar />
       <main id="main" className="flex-1">
-        {children ?? <Outlet />}
+        <PageTransition>{children ?? <Outlet />}</PageTransition>
       </main>
       <Footer />
     </div>

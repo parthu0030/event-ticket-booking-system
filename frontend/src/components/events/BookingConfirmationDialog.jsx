@@ -9,11 +9,11 @@ export default function BookingConfirmationDialog({ booking, onClose }) {
     <Dialog open={Boolean(booking)} onClose={onClose} title="Booking confirmed" size="sm">
       {booking && (
         <>
-          <div className="flex items-center gap-3 rounded-xl bg-emerald-50 p-4 text-sm text-emerald-800">
-            <CircleCheck aria-hidden="true" className="size-5 shrink-0 text-emerald-600" />
+          <div className="flex animate-rise items-center gap-3 rounded-xl bg-emerald-50 p-4 text-sm text-emerald-800">
+            <CircleCheck aria-hidden="true" className="size-5 shrink-0 animate-pop text-emerald-600 [animation-delay:140ms]" />
             Your seats are reserved. You can find this booking under My bookings.
           </div>
-          <dl className="mt-5 space-y-3 text-sm">
+          <dl className="mt-5 animate-rise space-y-3 text-sm [animation-delay:90ms]">
             <div className="flex justify-between gap-4">
               <dt className="text-muted">Event</dt>
               <dd className="text-right font-medium">{booking.event.name}</dd>

@@ -35,7 +35,8 @@ export default function Button({
   ...props
 }) {
   const classes = [
-    'inline-flex shrink-0 items-center gap-2 font-medium whitespace-nowrap transition-colors',
+    // `transition` uses the site's motion tokens (index.css); the press is a small, quick scale.
+    'group/button inline-flex shrink-0 items-center gap-2 font-medium whitespace-nowrap transition motion-safe:active:scale-[0.98]',
     align === 'start' ? 'justify-start' : 'justify-center',
     RADII[rounded],
     'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink',

@@ -115,30 +115,31 @@ export default function AdminDashboardPage() {
     <div className="space-y-8">
       {header}
 
-      <section aria-labelledby="events-figures">
+      {/* The figures, then the lists, rise in one after another once the events have loaded. */}
+      <section aria-labelledby="events-figures" className="animate-rise">
         <h2 id="events-figures" className="mb-3 text-sm font-semibold text-muted">
           Events
         </h2>
         <div className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
-          <StatCard label="Total events" value={number(stats.total)} detail="Every event in the database" />
-          <StatCard label="Upcoming events" value={number(stats.upcoming)} detail="Not started yet, so open for booking" />
-          <StatCard label="Past events" value={number(stats.past)} detail="Started or finished; bookings closed" />
+          <StatCard label="Total events" count={stats.total} detail="Every event in the database" />
+          <StatCard label="Upcoming events" count={stats.upcoming} detail="Not started yet, so open for booking" />
+          <StatCard label="Past events" count={stats.past} detail="Started or finished; bookings closed" />
           <StatCard
             label="Seats available"
-            value={number(stats.seatsAvailable)}
+            count={stats.seatsAvailable}
             detail={`Across the ${pluralize(stats.upcoming, 'upcoming event')}`}
           />
         </div>
       </section>
 
-      <section aria-labelledby="booking-figures">
+      <section aria-labelledby="booking-figures" className="animate-rise [animation-delay:80ms]">
         <h2 id="booking-figures" className="mb-3 text-sm font-semibold text-muted">
           Bookings
         </h2>
         <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
           <StatCard
             label="Tickets booked"
-            value={number(stats.ticketsBooked)}
+            count={stats.ticketsBooked}
             detail="Confirmed tickets across all events: total seats minus seats available, which only bookings and cancellations change"
           />
           <StatCard
@@ -150,7 +151,7 @@ export default function AdminDashboardPage() {
         </div>
       </section>
 
-      <div className="grid gap-6 lg:grid-cols-2">
+      <div className="grid animate-rise gap-6 [animation-delay:160ms] lg:grid-cols-2">
         <EventList title="Next up" events={upcoming.slice(0, 5)} emptyText="There are no upcoming events." />
         <EventList
           title="Low availability"

@@ -86,7 +86,7 @@ export default function CityPicker({ className = '' }) {
       </button>
 
       {open && (
-        <div className="absolute top-full left-0 z-50 mt-2 w-[min(17rem,calc(100vw-7rem))] overflow-hidden rounded-xl border border-line bg-white shadow-raised">
+        <div className="absolute top-full left-0 z-50 mt-2 w-[min(17rem,calc(100vw-7rem))] origin-top-left animate-menu-in overflow-hidden rounded-xl border border-line bg-white shadow-raised">
           <p className="px-4 pt-3.5 pb-2 text-xs font-semibold tracking-wider text-muted uppercase">Choose a city</p>
           <ul
             id={listId}

@@ -10,7 +10,7 @@ export default function Alert({ tone = 'error', title, children, className = '' 
   const { icon: Icon, classes, iconClass } = TONES[tone];
 
   return (
-    <div role={tone === 'error' ? 'alert' : 'status'} className={`flex gap-3 rounded-lg border p-3.5 text-sm ${classes} ${className}`}>
+    <div role={tone === 'error' ? 'alert' : 'status'} className={`flex animate-message-in gap-3 rounded-lg border p-3.5 text-sm ${classes} ${className}`}>
       <Icon aria-hidden="true" className={`mt-0.5 size-4 shrink-0 ${iconClass}`} />
       <div className="min-w-0">
         {title && <p className="font-medium">{title}</p>}

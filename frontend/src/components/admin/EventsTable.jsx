@@ -4,6 +4,7 @@ import { formatPrice, formatShortDate, formatTime } from '../../utils/format.js'
 import AvailabilityMeter from '../events/AvailabilityMeter.jsx';
 import EventImage from '../events/EventImage.jsx';
 import Badge from '../ui/Badge.jsx';
+import Reveal from '../ui/Reveal.jsx';
 import EventAdminStatus from './EventAdminStatus.jsx';
 
 const number = (value) => value.toLocaleString('en-IN');
@@ -99,7 +100,7 @@ export default function EventsTable({ events, returnTo, onAddSeats, onDelete }) 
   const actions = { returnTo, onAddSeats, onDelete };
   return (
     <>
-      <div className="relative hidden overflow-x-auto rounded-xl border border-line bg-white xl:block">
+      <div className="relative hidden animate-rise overflow-x-auto rounded-xl border border-line bg-white xl:block">
         <table className="w-full min-w-[60rem] text-left text-sm">
           <thead className="border-b border-line bg-subtle text-xs text-muted">
             <tr>
@@ -121,7 +122,7 @@ export default function EventsTable({ events, returnTo, onAddSeats, onDelete }) 
           </thead>
           <tbody className="divide-y divide-line">
             {events.map((event) => (
-              <tr key={event.id} className="align-middle">
+              <tr key={event.id} className="group align-middle transition-colors hover:bg-canvas">
                 <td className="py-3 pl-3">
                   {/* max-w-none: the reset's max-width: 100% would let the table squeeze the image away. */}
                   <EventImage
@@ -154,7 +155,7 @@ export default function EventsTable({ events, returnTo, onAddSeats, onDelete }) 
                 <td className={td}>
                   <EventAdminStatus event={event} />
                 </td>
-                <td className="sticky right-0 border-l border-line bg-white px-2 py-3">
+                <td className="sticky right-0 border-l border-line bg-white px-2 py-3 transition-colors group-hover:bg-canvas">
                   <EventActions event={event} {...actions} />
                 </td>
               </tr>
@@ -165,7 +166,7 @@ export default function EventsTable({ events, returnTo, onAddSeats, onDelete }) 
 
       <ul className="grid gap-3 md:grid-cols-2 md:gap-4 xl:hidden">
         {events.map((event) => (
-          <li key={event.id} className="flex flex-col rounded-xl border border-line bg-white p-4">
+          <Reveal as="li" key={event.id} className="flex flex-col rounded-xl border border-line bg-white p-4">
             <div className="flex gap-3">
               <EventImage
                 src={event.imageUrl}
@@ -211,7 +212,7 @@ export default function EventsTable({ events, returnTo, onAddSeats, onDelete }) 
             <div className="mt-auto border-t border-line pt-4">
               <EventActions event={event} {...actions} labelled />
             </div>
-          </li>
+          </Reveal>
         ))}
       </ul>
     </>

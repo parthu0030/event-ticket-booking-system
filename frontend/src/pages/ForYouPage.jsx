@@ -150,6 +150,7 @@ function MatchSection({ section, maxScore }) {
       event={item.event}
       variant="explore"
       match={toMatch(item, maxScore)}
+      reveal={isGrid}
       className={isGrid ? '' : RAIL_ITEM}
     />
   ));
@@ -188,7 +189,7 @@ function ComingUp({ items }) {
       ) : (
         <div className={CARD_GRID}>
           {items.slice(0, COMING_UP_LIMIT).map((item) => (
-            <EventCard key={item.event.id} event={item.event} variant="explore" />
+            <EventCard key={item.event.id} event={item.event} variant="explore" reveal />
           ))}
         </div>
       )}
@@ -272,7 +273,7 @@ function PersonalizedView() {
     <>
       <MatchHero photos={photos}>
         {data && preferences.saved && !showEditor && (
-          <div className="mt-7 space-y-4">
+          <div className="mt-7 animate-rise space-y-4">
             <PreferenceSummary preferences={preferences} />
             <Button variant="secondary" onClick={() => setEditing(true)}>
               <Pencil aria-hidden="true" className="size-4" />
@@ -289,7 +290,7 @@ function PersonalizedView() {
 
       <Container className="space-y-14 py-10 sm:space-y-16 sm:py-14">
         {showEditor && (
-          <section aria-labelledby="preferences-title" className="rounded-3xl border border-line bg-white p-5 sm:p-8">
+          <section aria-labelledby="preferences-title" className="animate-fade-up rounded-3xl border border-line bg-white p-5 sm:p-8">
             <h2 ref={editorHeadingRef} id="preferences-title" tabIndex={-1} className="text-2xl font-semibold tracking-tight focus:outline-none">
               {welcome && !preferences.saved ? 'Welcome to Gather. What are you into?' : 'Your preferences'}
             </h2>

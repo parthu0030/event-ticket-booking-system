@@ -1,5 +1,6 @@
 import { Check, Ticket } from 'lucide-react';
 import { Link } from 'react-router';
+import useReveal from '../../hooks/useReveal.js';
 import { availabilityLabel, isPastEvent, isSellingFast, isSoldOut } from '../../utils/events.js';
 import { formatDayAndTime, formatPrice } from '../../utils/format.js';
 import { formatMatchScore, matchScoreLabel } from '../../utils/gatherMatch.js';
@@ -13,14 +14,14 @@ const VARIANTS = {
   poster: {
     // Two per row on phones (about 62% of the screen in rails), up to four on wide screens.
     sizes: '(min-width: 1280px) 300px, (min-width: 1024px) 25vw, (min-width: 768px) 34vw, (min-width: 640px) 50vw, 62vw',
-    card: 'transition-colors hover:border-neutral-300',
+    card: 'transition-[border-color,box-shadow] hover:border-neutral-300 hover:shadow-card',
     image: 'aspect-[4/5]',
     body: 'p-3 sm:p-4',
   },
   explore: {
     // One per row on phones, two from 640 px, three beside the filters from 1280 px.
     sizes: '(min-width: 1280px) 320px, (min-width: 640px) 50vw, 100vw',
-    card: 'transition duration-200 hover:border-neutral-300 hover:shadow-card motion-safe:hover:-translate-y-0.5',
+    card: 'transition duration-300 ease-out-expo hover:border-neutral-300 hover:shadow-lifted motion-safe:hover:-translate-y-1',
     image: 'aspect-[3/2] sm:aspect-[4/5]',
     body: 'p-4',
   },
@@ -64,12 +65,16 @@ function MatchReasons({ reasons }) {
 }
 
 // `match` ({ score, maxScore, reasons }) adds the Gather Match score and why it matches.
-export default function EventCard({ event, variant = 'poster', match, className = '' }) {
+// `reveal` (grids, not sideways rails) makes the card rise in when it first scrolls into view.
+export default function EventCard({ event, variant = 'poster', match, reveal = false, className = '' }) {
   const ended = isPastEvent(event);
   const styles = VARIANTS[variant];
+  const revealRef = useReveal();
 
   return (
     <Link
+      ref={reveal ? revealRef : undefined}
+      data-reveal={reveal ? '' : undefined}
       to={`/events/${event.id}`}
       className={`group flex flex-col overflow-hidden rounded-2xl border border-line bg-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink ${styles.card} ${className}`}
     >
@@ -80,7 +85,7 @@ export default function EventCard({ event, variant = 'poster', match, className 
           category={event.category}
           width={960}
           sizes={styles.sizes}
-          className={`size-full transition-transform duration-500 group-hover:scale-[1.03] ${ended ? 'grayscale' : ''}`}
+          className={`size-full group-hover:scale-[1.04] ${ended ? 'grayscale' : ''}`}
         />
         <EventStatusBadge event={event} className="absolute top-3 left-3" />
         {match && <MatchScore match={match} />}

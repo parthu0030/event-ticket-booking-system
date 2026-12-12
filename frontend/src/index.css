@@ -20,6 +20,153 @@
   --color-accent-soft: #fdf1f1;
   --shadow-card: 0 1px 2px rgb(23 23 23 / 0.04);
   --shadow-raised: 0 16px 40px -20px rgb(23 23 23 / 0.28);
+  --shadow-lifted: 0 18px 36px -22px rgb(23 23 23 / 0.35);
+}
+
+/* Motion system. One set of curves and durations for every transition and animation, so the
+   whole site moves the same way: quick, soft finishes for interactions, a longer glide for
+   entrances. src/utils/motion.js repeats these values for animations started from JavaScript.
+   Utilities: ease-out-expo, ease-out-quart, ease-out-back, and the animate-* names below. */
+@theme static {
+  --ease-out-expo: cubic-bezier(0.16, 1, 0.3, 1);
+  --ease-out-quart: cubic-bezier(0.25, 1, 0.5, 1);
+  /* A slight overshoot, kept for small confirmations (a tick, a check mark). */
+  --ease-out-back: cubic-bezier(0.34, 1.36, 0.64, 1);
+
+  --duration-fast: 160ms;
+  --duration-base: 240ms;
+  --duration-slow: 480ms;
+  --duration-slower: 720ms;
+
+  /* Every transition-* utility without its own duration or easing uses these. */
+  --default-transition-duration: 200ms;
+  --default-transition-timing-function: cubic-bezier(0.25, 1, 0.5, 1);
+
+  /* Entrances only: `backwards` fills the start state during a delay and holds nothing once
+     finished, so later hover and state transitions on the same element still work. */
+  --animate-fade-in: fade-in var(--duration-base) var(--ease-out-quart) backwards;
+  --animate-fade-up: fade-up var(--duration-slower) var(--ease-out-expo) backwards;
+  --animate-rise: fade-up var(--duration-slow) var(--ease-out-expo) backwards;
+  --animate-image-in: image-in 1100ms var(--ease-out-expo) backwards;
+  --animate-pop: pop var(--duration-slow) var(--ease-out-back) backwards;
+  --animate-tick: tick var(--duration-base) var(--ease-out-expo) backwards;
+  --animate-menu-in: menu-in var(--duration-fast) var(--ease-out-quart) backwards;
+  --animate-message-in: message-in var(--duration-base) var(--ease-out-quart) backwards;
+  --animate-toast-in: toast-in var(--duration-slow) var(--ease-out-expo) backwards;
+  --animate-grow-x: grow-x var(--duration-slow) var(--ease-out-expo) backwards;
+  --animate-shimmer: shimmer 1.6s ease-in-out infinite;
+  --animate-drift: drift 28s ease-in-out infinite alternate;
+}
+
+/* --motion scales every movement below: 1 normally, 0 for visitors who ask for reduced
+   motion. Their animations become plain fades and nothing slides, scales or drifts. */
+:root {
+  --motion: 1;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --motion: 0;
+  }
+}
+
+@keyframes fade-in {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes fade-up {
+  from {
+    opacity: 0;
+    transform: translateY(calc(var(--rise, 18px) * var(--motion)));
+  }
+}
+
+@keyframes image-in {
+  from {
+    opacity: 0;
+    transform: scale(calc(1 + 0.05 * var(--motion)));
+  }
+}
+
+@keyframes pop {
+  from {
+    opacity: 0;
+    transform: scale(calc(1 - 0.45 * var(--motion)));
+  }
+}
+
+@keyframes tick {
+  from {
+    opacity: 0;
+    transform: translateY(calc(45% * var(--tick-direction, 1) * var(--motion)));
+  }
+}
+
+@keyframes menu-in {
+  from {
+    opacity: 0;
+    transform: translateY(calc(-6px * var(--motion))) scale(calc(1 - 0.02 * var(--motion)));
+  }
+}
+
+@keyframes message-in {
+  from {
+    opacity: 0;
+    transform: translateY(calc(-4px * var(--motion)));
+  }
+}
+
+@keyframes toast-in {
+  from {
+    opacity: 0;
+    transform: translateY(calc(14px * var(--motion))) scale(calc(1 - 0.03 * var(--motion)));
+  }
+}
+
+@keyframes grow-x {
+  from {
+    transform: scaleX(calc(1 - var(--motion)));
+  }
+}
+
+@keyframes dialog-in {
+  from {
+    opacity: 0;
+    transform: translateY(calc(12px * var(--motion))) scale(calc(1 - 0.03 * var(--motion)));
+  }
+}
+
+@keyframes sheet-in {
+  from {
+    /* Slides in with motion; fades in (opacity 0) without it. */
+    opacity: var(--motion);
+    transform: translateY(calc(100% * var(--motion)));
+  }
+}
+
+@keyframes drawer-in {
+  from {
+    opacity: var(--motion);
+    transform: translateX(calc(-100% * var(--motion)));
+  }
+}
+
+/* Skeleton sheen and the hero's slow background drift are used with motion-safe: only. */
+@keyframes shimmer {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(100%);
+  }
+}
+
+@keyframes drift {
+  to {
+    transform: scale(1.06) translate3d(-1.5%, -1%, 0);
+  }
 }
 
 @layer base {
@@ -32,6 +179,17 @@
   html {
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
+    /* In-page links and scrollIntoView stop below the sticky header instead of under it. */
+    scroll-padding-top: 7.5rem;
+  }
+
+  /* Native smooth scrolling for in-page links and script scrolls. The wheel, trackpad and
+     touch keep the browser's own scrolling, which no script can match on every device.
+     Route changes jump instantly instead (see ScrollManager). */
+  @media (prefers-reduced-motion: no-preference) {
+    html {
+      scroll-behavior: smooth;
+    }
   }
 
   body {
@@ -54,6 +212,52 @@
 
   dialog::backdrop {
     background-color: rgb(23 23 23 / 0.45);
+  }
+
+  /* Dialogs (ui/Dialog) rise into place over a fading backdrop. The sheet variant slides up
+     from the bottom on phones and the drawer slides in from the left. Closing animations are
+     played from ui/Dialog, because a closed <dialog> is display: none at once. */
+  dialog[open] {
+    animation: dialog-in var(--duration-base) var(--ease-out-expo) backwards;
+  }
+
+  dialog[open]::backdrop {
+    animation: fade-in var(--duration-base) var(--ease-out-quart) backwards;
+  }
+
+  dialog[open][data-variant='drawer'] {
+    animation-name: drawer-in;
+    animation-duration: var(--duration-slow);
+  }
+
+  @media (width < 40rem) {
+    dialog[open][data-variant='sheet'] {
+      animation-name: sheet-in;
+      animation-duration: var(--duration-slow);
+    }
+  }
+}
+
+/* Scroll reveals (hooks/useReveal). An element marked data-reveal stays hidden until it
+   first comes into view, then rises in; items that arrive together are staggered through
+   --reveal-delay. Without motion they are simply shown. */
+@layer components {
+  [data-reveal]:not([data-revealed]) {
+    opacity: 0;
+  }
+
+  [data-revealed] {
+    animation: fade-up var(--duration-slower) var(--ease-out-expo) var(--reveal-delay, 0ms) backwards;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    [data-reveal]:not([data-revealed]) {
+      opacity: 1;
+    }
+
+    [data-revealed] {
+      animation: none;
+    }
   }
 }
 
