@@ -4,11 +4,22 @@ function hasCode(error, code) {
   return error instanceof Prisma.PrismaClientKnownRequestError && error.code === code;
 }
 
+// Turso's network protocol does not pass SQLite's extended error code to the libSQL driver
+// adapter, so the adapter cannot classify a constraint failure: Prisma raises P2039 and only
+// the original SQLite message (e.g. "UNIQUE constraint failed: users.email") says which
+// constraint failed. A SQLite file reports the same failures as P2002 and P2003.
+function driverMessageMatches(error, pattern) {
+  const cause = error instanceof Prisma.PrismaClientKnownRequestError ? error.meta?.driverAdapterError?.cause : undefined;
+  return pattern.test(cause?.originalMessage ?? cause?.message ?? '');
+}
+
 // A unique constraint (e.g. user email, event code) was violated.
-export const isUniqueConstraintError = (error) => hasCode(error, 'P2002');
+export const isUniqueConstraintError = (error) =>
+  hasCode(error, 'P2002') || driverMessageMatches(error, /\bUNIQUE constraint failed\b/);
 
 // A foreign key constraint was violated (e.g. deleting an event that has bookings).
-export const isForeignKeyError = (error) => hasCode(error, 'P2003');
+export const isForeignKeyError = (error) =>
+  hasCode(error, 'P2003') || driverMessageMatches(error, /\bFOREIGN KEY constraint failed\b/);
 
 // The record an update or delete targets does not exist (e.g. it was deleted meanwhile).
 export const isRecordNotFoundError = (error) => hasCode(error, 'P2025');
@@ -33,6 +44,8 @@ const KNOWN_REQUEST_ERRORS = {
 // response never includes Prisma's own message, which can name tables, columns and values.
 export function prismaErrorToHttp(error) {
   if (error instanceof Prisma.PrismaClientInitializationError) return DATABASE_UNAVAILABLE;
+  if (isUniqueConstraintError(error)) return KNOWN_REQUEST_ERRORS.P2002;
+  if (isForeignKeyError(error)) return KNOWN_REQUEST_ERRORS.P2003;
   if (error instanceof Prisma.PrismaClientKnownRequestError) return KNOWN_REQUEST_ERRORS[error.code] ?? null;
   return null;
 }
