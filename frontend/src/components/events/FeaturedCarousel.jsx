@@ -18,18 +18,31 @@ const inlineArrowClass =
 const pauseClass =
   'flex size-10 items-center justify-center rounded-full bg-white text-ink ring-1 ring-line transition-colors hover:ring-neutral-400 lg:ml-2 lg:size-9';
 
+// Takes the same height as a loaded slide, line for line (badges, date, title, venue, price,
+// button, then the row of dots), so the page below does not jump when the events arrive.
+// The title is two lines on phones and one from 640 px, as most event names are; on large
+// screens the photo sets the height. The dots row is lower without the Pause button, which
+// is shown only when the slideshow plays by itself (not with reduced motion).
 export function FeaturedCarouselSkeleton() {
   return (
     <div className="border-b border-line bg-white">
       <Container className="py-8 sm:py-12 lg:py-16">
         <div className="grid items-center gap-7 lg:grid-cols-[minmax(0,1fr)_minmax(0,22rem)] lg:gap-16 lg:px-12">
           <div className="order-2 lg:order-1">
-            <Skeleton className="h-4 w-40" />
-            <Skeleton className="mt-4 h-10 w-full max-w-lg" />
-            <Skeleton className="mt-3 h-6 w-64" />
-            <Skeleton className="mt-8 h-14 w-44 rounded-xl" />
+            <Skeleton className="h-6 w-40" />
+            <Skeleton className="mt-4 h-5 w-36 sm:h-6" />
+            <div className="mt-2 flex h-[2.16em] flex-col justify-center gap-[0.28em] text-3xl sm:h-[1.08em] sm:text-4xl lg:h-[2.16em] lg:text-[52px]">
+              <Skeleton className="h-[0.8em] w-full max-w-lg" />
+              <Skeleton className="h-[0.8em] w-2/3 sm:hidden lg:block" />
+            </div>
+            <Skeleton className="mt-3 h-6 w-56 sm:h-7" />
+            <Skeleton className="mt-5 h-6 w-28 sm:h-7" />
+            <Skeleton className="mt-6 h-13 w-52 rounded-xl sm:h-14" />
           </div>
           <Skeleton className="order-1 aspect-[4/3] w-full rounded-2xl sm:aspect-[16/10] lg:order-2 lg:aspect-[4/5]" />
+        </div>
+        <div className="mt-6 flex h-10 items-center justify-center sm:mt-8 lg:h-9 lg:motion-reduce:h-6">
+          <Skeleton className="h-1.5 w-24 rounded-full" />
         </div>
       </Container>
     </div>
