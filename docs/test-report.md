@@ -9,7 +9,7 @@ This report has two parts:
 
 ## Final run for submission
 
-Run again on 2026-12-12 on macOS, Node.js 25.2.1, after the motion and smooth-scrolling work of Prompt 20 ([Phase 20](#phase-20-motion-and-smooth-scrolling)), on commit `cfeebe8` plus the Prompt 19 documentation and the Prompt 20 changes. The local API health row and the fresh-copy rows are from the Prompt 16 run (commit `0da04e4` plus the Prompt 16 changes); the booking-workflow row is from the run at commit `3776ef8`, and the Gather Match row from [Phase 14](#phase-14-gather-match). The live-site rows are from [Phase 18](#phase-18-production-deployment).
+Run again on 2026-12-12 on macOS, Node.js 25.2.1, after the motion and smooth-scrolling work of Prompt 20 ([Phase 20](#phase-20-motion-and-smooth-scrolling)), at commit `cefd0b6`. The backend rows are from the run just before that commit series; the backend code has not changed since `cfeebe8`. The local API health row and the fresh-copy rows are from the Prompt 16 run (commit `0da04e4` plus the Prompt 16 changes); the booking-workflow row is from the run at commit `3776ef8`, and the Gather Match row from [Phase 14](#phase-14-gather-match). The live-site rows are from [Phase 18](#phase-18-production-deployment).
 
 | Check | Command | Result |
 | --- | --- | --- |
@@ -21,7 +21,7 @@ Run again on 2026-12-12 on macOS, Node.js 25.2.1, after the motion and smooth-sc
 | Frontend logic tests | `cd frontend && npm run test:unit` | **165 passed, 0 failed, 0 skipped** (13 files, 51 suites) |
 | Frontend component tests | `cd frontend && npm run test:components` | **45 passed, 0 failed, 0 skipped** (6 files); no React warnings, nothing on stderr |
 | Frontend lint | `cd frontend && npm run lint -- --deny-warnings` | Oxlint, no findings, exit code 0 |
-| Frontend build | `cd frontend && npm run build` | Exit code 0, no warnings. JS 494.15 kB (154.08 kB gzip), CSS 59.57 kB (11.29 kB gzip); before Prompt 20: JS 486.15 kB (151.18 kB gzip), CSS 49.92 kB (9.64 kB gzip) |
+| Frontend build | `cd frontend && npm run build` | Exit code 0, no warnings. JS 494.66 kB (154.19 kB gzip), CSS 60.07 kB (11.40 kB gzip); before Prompt 20: JS 486.15 kB (151.18 kB gzip), CSS 49.92 kB (9.64 kB gzip) |
 | Dependencies | `npm audit` in `backend/` and `frontend/` | 0 vulnerabilities in each |
 | API health | `curl http://localhost:4000/api/health` | `200`, `"status":"ok","database":"connected"` |
 | CI steps from a fresh copy | The 8 steps of `.github/workflows/ci.yml`, on Node.js 24.12.0 and 25.2.1 | All 16 runs exit code 0 ([Phase 16](#phase-16-final-improvements)) |
@@ -31,6 +31,7 @@ Run again on 2026-12-12 on macOS, Node.js 25.2.1, after the motion and smooth-sc
 | API on a throwaway Turso database | A local API on Turso, every feature, by a script | 47 of 47 after the `cfeebe8` fix (43 of 47 before it) ([Phase 18](#phase-18-production-deployment)) |
 | Live site without an account | 32 `curl` checks of the deployed site and API | 31 passed; the one failure was the script's search term, and the corrected search passed ([Phase 18](#phase-18-production-deployment)) |
 | Live site with accounts | Customer and admin flows in the browser, concurrent booking, restart, layout | Every planned check passed ([Phase 18](#phase-18-production-deployment)) |
+| Live motion and scrolling | 48 headless page loads (3 sizes, with and without reduced motion), Log in and Sign up, and signed-in checks in the browser pane, after `cefd0b6` | No sideways scrolling, no console errors, layout shift 0 on every load; scroll restoration, page fade, reveals, ticks and count-up as designed ([Phase 20](#phase-20-motion-and-smooth-scrolling)). Live booking and preference saving were not run (they write to production) |
 
 **Known failures:** none. **Skipped tests:** none.
 
@@ -1198,10 +1199,56 @@ A second script signed in to the admin overview through the login form:
 | Frontend `npm run test:components` | 45 passed (6 files); no React warnings |
 | Frontend lint `--deny-warnings` | No findings |
 | `npm audit --omit=dev` (frontend) | 0 vulnerabilities |
-| `npm run build` | Exit 0. JS 494.15 kB (154.08 kB gzip), up 8.0 kB; CSS 59.57 kB (11.29 kB gzip), up 9.65 kB, mostly the keyframes and animation utilities. The main bundle is now 5.85 kB under Vite's 500 kB warning |
+| `npm run build` | Exit 0. JS 494.15 kB (154.08 kB gzip), up 8.0 kB; CSS 59.57 kB (11.29 kB gzip), up 9.65 kB, mostly the keyframes and animation utilities. After the placeholder fix below: JS 494.66 kB (154.19 kB gzip), CSS 60.07 kB (11.40 kB gzip), 5.34 kB under Vite's 500 kB warning |
+
+### Deployment
+
+| Step | Result |
+| --- | --- |
+| Commits | `e99345f` (deployment guide, keep-alive workflow, live screenshots from Prompt 19), `bfd75dd` (motion and smooth scrolling), `db9a499` (documentation), then `cefd0b6` (the placeholder fix below) |
+| CI | GitHub Actions passed for `db9a499` and for `cefd0b6`: backend and frontend on Node 22 and 24, 4 of 4 jobs each |
+| Website | Vercel reported both deployments complete. The live page then served the new files: the same CSS file name as the local build, a 494,149-byte script for `db9a499`, then new files for `cefd0b6` (a 494,660-byte script, the local build's size). The script calls `/api` and contains no `localhost:4000` |
+| API | Not redeployed. Render's events show nothing after `cfeebe8`, and since that commit only `backend/README.md` has changed under `backend/`, so the live API already runs the current backend code. `/api/health` answered `200` |
+
+### Layout shift found on the live site
+
+The first headless run against the live site measured a layout shift of 0.044 on the phone homepage (0 locally). The browser's layout-shift entries showed why: the "Browse by category" section moved down 157 px when the featured events arrived, because the hero's loading placeholder was shorter than a loaded slide (no row of dots, shorter lines). Locally the API answers before the placeholder is painted, so it never showed. The placeholder was already like this before Prompt 20.
+
+A script that holds every `/api` response for 900 ms reproduced it locally: 0.039 on phone, 0.02 on tablet and 0.01 on desktop. The placeholder now takes a loaded slide's height line for line, including the dots row (and its lower height without the Pause button under reduced motion). The same script then measured 0 at all three sizes, with and without reduced motion. This is a layout fix checked by measurement; there is no automated test for it, because jsdom does no layout. Lint, 165 logic tests, 45 component tests and the build passed before commit `cefd0b6`.
+
+### Live checks
+
+On https://gather-event-booking.vercel.app after `cefd0b6` was deployed.
+
+**Headless Chrome, fresh profile (signed out):** the same 48 page loads as above (8 pages, 3 sizes, with and without reduced motion).
+
+| Check | Result |
+| --- | --- |
+| Sideways scrolling, console errors | None |
+| Layout shift | **0 on all 48 loads**, the phone homepage included |
+| Endless animations | Only the hero drift on the desktop homepage |
+| Reduced motion | `--motion` 0, no smooth scrolling, no reveal animation, no slideshow autoplay |
+| Reveals after scrolling | One load (phone homepage) left 9 items unrevealed: its events had not arrived when the script read the page height, so it stopped scrolling before them. Checked by hand in the browser pane at 375 px: all 15 items revealed and fully opaque |
+
+**Log in and Sign up (headless, signed out):** the card fades up; going from Log in to Sign up keeps the card and fades up only the form inside it; submitting each form empty shows its errors with the slide-in ("Email is required", "Password is required"; four errors on Sign up). No login or sign-up request was sent and there were no console errors.
+
+**Browser pane, signed in as the admin (no data changed):**
+
+| Check | Result |
+| --- | --- |
+| Settings | `scroll-behavior: smooth`, `scroll-padding-top` 120 px, `--motion` 1 |
+| Fresh visit, new page, Back | Opened at 0; an event opened at the top; Back returned to exactly 2,200 px after the live API answered |
+| Reload | Restored 1,800 px |
+| `#section` link | Smooth scroll over about 600 ms; the heading stopped at 120 px, below the 102 px header |
+| Explore | Filter panel fades up; cards use the 300 ms eased hover; choosing Music kept the position (500 → 548 px, as locally) and showed 3 events |
+| Event page | Quantity 1 → 2 ticked up and 2 → 1 ticked down; the total changed ₹899 → ₹1,798 → ₹899 with the tick |
+| Page fade and fixed bar | Arriving through a link fades the page (opacity 0 → 1); at 612 px wide the booking bar stayed at the bottom of the screen (681–780 px) after scrolling 900 px |
+| Admin overview | The first figure counted 2, 8, 11, 14, 15, 17, 18, 19; the exact figures were 19, 18, 1, 6,879 and 0. Manage events: 10 rows with the fade-up |
+| For You | The admin has no saved preferences, so the editor faded up with "Coming up next" (8 cards that reveal on scroll) |
 
 ### Not verified
 
+- **Booking, cancelling and saving Gather Match preferences on the live site.** Each writes to the production database (a cancelled booking stays on record), so they were not run without the author's approval. They were checked locally on a copy of the database (above), the component tests cover the booking flow and the preferences form, and the backend has not changed since the full live check in [Phase 18](#phase-18-production-deployment).
 - Safari and Firefox. Every check above ran in Chromium.
 - Real phones and tablets. Phone and tablet sizes were emulated in desktop Chrome.
 - Frame rates on slow devices were not measured. The animations use only opacity and transforms, which browsers can run off the main thread.

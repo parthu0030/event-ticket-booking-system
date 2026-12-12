@@ -73,7 +73,7 @@ Each business rule is mapped to its tests in [test-report.md](test-report.md#key
 | Gather Match page (`/for-you`) | ✅ | Checked in the browser with a throwaway account at desktop width, 768 px and 375 px ([test-report.md](test-report.md#phase-14-gather-match)), and in screenshots 11–12 |
 | Responsive layout | ✅ | Checked by hand at 1920, 1440, 1024, 768, 390 and 360 px ([ui-ux-audit.md](ui-ux-audit.md)), and in screenshots 09–10 |
 | Lint | ✅ | `npm run lint -- --deny-warnings`: no findings |
-| Production build | ✅ | `npm run build`: exit 0, no warnings. JavaScript 494.15 kB (154.08 kB gzipped), CSS 59.57 kB (11.29 kB gzipped). A build is not a deployment |
+| Production build | ✅ | `npm run build`: exit 0, no warnings. JavaScript 494.66 kB (154.19 kB gzipped), CSS 60.07 kB (11.40 kB gzipped). A build is not a deployment |
 
 ## Documentation
 

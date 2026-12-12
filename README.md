@@ -10,7 +10,7 @@ Gather is a full-stack event ticket booking system built for the **Incubyte TDD 
 > - **Frontend:** 165/165 logic tests and 45/45 component tests pass; lint and production build succeed.
 > - A GitHub Actions workflow runs the same checks on every push and pull request. Its steps were run locally from a fresh copy of the repository on Node.js 24 and 25.
 > - There is **no payment step**: a booking is confirmed as soon as the seats are reserved.
-> - **Live at https://gather-event-booking.vercel.app** (deployed 2026-12-12 on Vercel, Render and Turso, all free plans). Registration, login, admin event management, booking, concurrent booking, cancellation and Gather Match were all checked on the live site, and the data survived a restart. Details: [docs/test-report.md](docs/test-report.md#phase-18-production-deployment).
+> - **Live at https://gather-event-booking.vercel.app** (deployed 2026-12-12 on Vercel, Render and Turso, all free plans). Registration, login, admin event management, booking, concurrent booking, cancellation and Gather Match were all checked on the live site, and the data survived a restart. Details: [docs/test-report.md](docs/test-report.md#phase-18-production-deployment). The motion and smooth-scrolling update was deployed and checked live the same day ([Phase 20](docs/test-report.md#phase-20-motion-and-smooth-scrolling)).
 
 ## Contents
 
