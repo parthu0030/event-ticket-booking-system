@@ -31,7 +31,7 @@ Run again on 2026-12-12 on macOS, Node.js 25.2.1, after the motion and smooth-sc
 | API on a throwaway Turso database | A local API on Turso, every feature, by a script | 47 of 47 after the `cfeebe8` fix (43 of 47 before it) ([Phase 18](#phase-18-production-deployment)) |
 | Live site without an account | 32 `curl` checks of the deployed site and API | 31 passed; the one failure was the script's search term, and the corrected search passed ([Phase 18](#phase-18-production-deployment)) |
 | Live site with accounts | Customer and admin flows in the browser, concurrent booking, restart, layout | Every planned check passed ([Phase 18](#phase-18-production-deployment)) |
-| Live motion and scrolling | 48 headless page loads (3 sizes, with and without reduced motion), Log in and Sign up, and signed-in checks in the browser pane, after `cefd0b6` | No sideways scrolling, no console errors, layout shift 0 on every load; scroll restoration, page fade, reveals, ticks and count-up as designed ([Phase 20](#phase-20-motion-and-smooth-scrolling)). Live booking and preference saving were not run (they write to production) |
+| Live motion and scrolling | 48 headless page loads (3 sizes, with and without reduced motion), Log in and Sign up, and signed-in checks in the browser pane, after `cefd0b6` | No sideways scrolling, no console errors, layout shift 0 on every load; scroll restoration, page fade, reveals, ticks and count-up as designed ([Phase 20](#phase-20-motion-and-smooth-scrolling)). Booking, cancelling and saving preferences also passed live, with the author's approval |
 
 **Known failures:** none. **Skipped tests:** none.
 
@@ -1246,9 +1246,23 @@ On https://gather-event-booking.vercel.app after `cefd0b6` was deployed.
 | Admin overview | The first figure counted 2, 8, 11, 14, 15, 17, 18, 19; the exact figures were 19, 18, 1, 6,879 and 0. Manage events: 10 rows with the fade-up |
 | For You | The admin has no saved preferences, so the editor faded up with "Coming up next" (8 cards that reveal on scroll) |
 
+**Booking, cancelling and Gather Match, run live with the author's approval** (signed in as the admin; these write to the production database):
+
+| Check | Result |
+| --- | --- |
+| Book 1 ticket for Neon Tides | "Booking confirmed": 1 ticket, ₹899 and the booking ID. The dialog rose in and the check mark popped in. Seats 300 → 299 on the page and in the API |
+| Close the confirmation | The content stayed on screen during the closing animation; the page stayed locked until the dialog closed, then unlocked |
+| My bookings | One booking, Confirmed; its card faded in |
+| Cancel it ("Cancel this booking?", then "Yes, cancel booking") | The badge changed to Cancelled with a 240 ms fade and the icon pop; the toast slid in: "1 seat for Neon Tides: An Indie Night is back on sale. 300 of 300 seats are now available." The API agreed (300 of 300); the Cancel button is gone; the filters show Cancelled 1 |
+| Save preferences: Music, Comedy, Mumbai | Toast "Preferences saved"; the summary rose in; Best Matches, Based on Your Interests and Happening in Your City appeared with scores 80, 76, 55, 51, 48 and 48 out of 100; all 6 grid cards revealed on scroll |
+| Afterwards | 18 upcoming events with 6,879 of 6,879 seats available, as before. No console errors |
+
+Left in production by these checks: the admin account's cancelled booking (cancelled bookings are kept on record) and its saved preferences.
+
+A side finding, not caused by Prompt 20: two interest chips clicked by script in the same instant registered only the second, because each click read the form state from before the other. A person cannot click that fast, and a separate click worked. The preferences form was not changed in this prompt.
+
 ### Not verified
 
-- **Booking, cancelling and saving Gather Match preferences on the live site.** Each writes to the production database (a cancelled booking stays on record), so they were not run without the author's approval. They were checked locally on a copy of the database (above), the component tests cover the booking flow and the preferences form, and the backend has not changed since the full live check in [Phase 18](#phase-18-production-deployment).
 - Safari and Firefox. Every check above ran in Chromium.
 - Real phones and tablets. Phone and tablet sizes were emulated in desktop Chrome.
 - Frame rates on slow devices were not measured. The animations use only opacity and transforms, which browsers can run off the main thread.
