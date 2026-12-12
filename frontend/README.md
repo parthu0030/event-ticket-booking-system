@@ -37,7 +37,7 @@ The dev server uses `strictPort`. If port 5173 is busy it stops with an error in
 
 | Variable | Default | Description |
 | --- | --- | --- |
-| `VITE_API_URL` | `http://localhost:4000/api` | Base URL of the Gather API |
+| `VITE_API_URL` | `http://localhost:4000/api` | Base URL of the Gather API. On Vercel it is `/api`, which `vercel.json` forwards to the hosted API |
 | `VITE_SITE_URL` | The page's own address | Public address of the site, for canonical links, Open Graph URLs and the `Sitemap` line in `robots.txt`. Set it in production |
 
 Vite exposes `VITE_*` variables to the browser, so never put secrets in this file.
@@ -83,7 +83,7 @@ Route guards (`src/components/routing`):
 
 | Service (`src/services`) | Endpoints |
 | --- | --- |
-| `api.js` | Shared Axios instance: base URL from `VITE_API_URL`, sends the session cookie (`withCredentials`), 10 s timeout. A 401 outside login and register ends the session |
+| `api.js` | Shared Axios instance: base URL from `VITE_API_URL`, sends the session cookie (`withCredentials`), 60 s timeout (the free API host can take about a minute to wake up). A 401 outside login and register ends the session |
 | `authService.js` | `POST /auth/register`, `POST /auth/login`, `POST /auth/logout`, `GET /auth/me`. Returns only the user; the token in the response body is ignored |
 | `eventService.js` | `GET /events`, `GET /events/search`, `GET /events/cities`, `GET /events/:id`, `GET /events/recommendations`, and the admin `POST /events`, `PUT /events/:id`, `DELETE /events/:id`, `POST /events/:id/add-seats` |
 | `bookingService.js` | `POST /events/:id/book`, `GET /bookings/me`, `POST /bookings/:id/cancel` |

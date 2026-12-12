@@ -22,7 +22,9 @@ localStorage.removeItem('gather.token');
 export const api = axios.create({
   baseURL: import.meta.env.VITE_API_URL ?? 'http://localhost:4000/api',
   headers: { 'Content-Type': 'application/json' },
-  timeout: 10_000,
+  // The free hosting plan stops the API after 15 minutes without traffic, and the first
+  // request then waits about a minute while it starts again.
+  timeout: 60_000,
   // Send the session cookie with every API request, including cross-origin ones.
   withCredentials: true,
 });

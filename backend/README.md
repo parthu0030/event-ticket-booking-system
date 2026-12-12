@@ -68,7 +68,8 @@ Upserts 19 fictional events whose codes start with `DEMO-` (4 are featured, and 
 | --- | --- | --- | --- |
 | `NODE_ENV` | No | `development` | `development`, `test` or `production` |
 | `PORT` | No | `4000` | Port the API listens on |
-| `DATABASE_URL` | No | `file:./prisma/dev.db` | SQLite file URL, resolved relative to `backend/` |
+| `DATABASE_URL` | No | `file:./prisma/dev.db` | SQLite file URL, resolved relative to `backend/`, or the `libsql://` address of a Turso database |
+| `TURSO_AUTH_TOKEN` | With Turso | none | Access token of the Turso database. Required when `DATABASE_URL` starts with `libsql://`; ignored for a SQLite file |
 | `JWT_SECRET` | **Yes** | none | Secret for signing JWTs: at least 32 characters, and not the `.env.example` placeholder |
 | `JWT_EXPIRES_IN` | No | `1d` | Token lifetime (jsonwebtoken format) |
 | `CLIENT_URL` | No | `http://localhost:5173` | Frontend origin allowed by CORS (with credentials). Cookie-authenticated requests that change data must come from it |
@@ -92,8 +93,9 @@ backend/
 │   ├── config/
 │   │   ├── loadEnv.js         Loads backend/.env (if present)
 │   │   ├── env.js             Validated, frozen environment config
-│   │   ├── databaseUrl.js     Resolves the SQLite path relative to backend/
-│   │   ├── database.js        Shared PrismaClient (better-sqlite3 adapter, password hash omitted by default)
+│   │   ├── databaseUrl.js     Resolves the SQLite path relative to backend/; leaves remote (Turso) addresses unchanged
+│   │   ├── databaseAdapter.js Chooses the driver: better-sqlite3 for a SQLite file, libSQL for Turso
+│   │   ├── database.js        Shared PrismaClient (password hash omitted by default)
 │   │   └── gatherMatch.js     Gather Match scoring weights, upcoming tiers, section sizes and limit
 │   ├── controllers/           Thin HTTP layer: auth, event, booking, health, sitemap, preference, recommendation
 │   ├── services/              Business logic and database access (booking and cancellation transactions, Gather Match preferences and recommendations)
@@ -123,7 +125,8 @@ backend/
 │   ├── bookings.test.js       Booking, history, ownership, cancellation, seat restoration, rollback, concurrency
 │   ├── persistence.test.js    Data read back by a separate process; database constraints
 │   ├── createAdmin.test.js    The db:create-admin script, run as a separate process
-│   ├── env.test.js            Environment configuration loaded in a separate process (example secret refused)
+│   ├── env.test.js            Environment configuration loaded in a separate process (example secret refused, Turso token required)
+│   ├── databaseConnection.test.js  Driver chosen for a SQLite file or a Turso address
 │   ├── errorHandler.test.js   Database errors no service handled: 409, 404, 503 or 500, no Prisma text
 │   ├── shutdown.test.js       Graceful shutdown: clean exit, time limit, failed disconnect, second signal
 │   ├── testDatabase.test.js   The guard that keeps tests on test.db
@@ -210,7 +213,7 @@ Server errors (5xx) are logged with their cause on the server. The client only r
 
 ## Database
 
-- **Prisma 7** with the `prisma-client-js` generator and the `@prisma/adapter-better-sqlite3` driver adapter.
+- **Prisma 7** with the `prisma-client-js` generator. `src/config/databaseAdapter.js` picks the driver adapter from `DATABASE_URL`: `@prisma/adapter-better-sqlite3` for a SQLite file (development and tests), `@prisma/adapter-libsql` for a Turso database (`libsql://`, production). Turso runs SQLite, so the schema, migrations and queries are the same.
 - `prisma.config.js` holds the schema path, migrations path and datasource URL (Prisma 7 no longer reads the URL from `schema.prisma`).
 - The SQLite path is resolved relative to `backend/`, so the API, tests and Prisma CLI always use the same file wherever they are started from.
 - The client opens the database with `fileMustExist: true`. A missing or unmigrated database fails loudly instead of silently creating an empty file.
@@ -234,5 +237,5 @@ npm run lint
 
 ## Dependency notes
 
-- `prisma`, `@prisma/client` and `@prisma/adapter-better-sqlite3` are pinned to the same exact version (7.10.1). At the time of setup, npm's `latest` tag for `prisma` pointed to an 8.0 release candidate, which is intentionally not used.
+- `prisma`, `@prisma/client`, `@prisma/adapter-better-sqlite3` and `@prisma/adapter-libsql` are pinned to the same exact version (7.10.1). At the time of setup, npm's `latest` tag for `prisma` pointed to an 8.0 release candidate, which is intentionally not used.
 - `package.json` overrides `effect` to `3.22.6`. The Prisma CLI (a dev dependency) pins `effect@3.20.0`, which has a high-severity ReDoS advisory (GHSA-7589-6fvf-x4pw). With the override, `npm audit` reports 0 vulnerabilities, and the Prisma CLI was re-verified (`validate`, `migrate`, `generate`).

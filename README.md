@@ -10,7 +10,7 @@ Gather is a full-stack event ticket booking system built for the **Incubyte TDD 
 > - **Frontend:** 147/147 logic tests and 27/27 component tests pass; lint and production build succeed.
 > - A GitHub Actions workflow runs the same checks on every push and pull request. Its steps were run locally from a fresh copy of the repository on Node.js 24 and 25.
 > - There is **no payment step**: a booking is confirmed as soon as the seats are reserved.
-> - The project runs locally and has not been deployed. Details: [docs/test-report.md](docs/test-report.md).
+> - The project runs locally and has not been deployed yet. Hosting configuration for Vercel (frontend), Render (API) and Turso (database) is in the repository. Details: [docs/test-report.md](docs/test-report.md).
 
 ## Contents
 
@@ -91,7 +91,7 @@ Only what the project actually uses (from the `package.json` files):
 | --- | --- |
 | **Frontend** | React 19, Vite 8, React Router 8, Axios, Tailwind CSS 4 (`@tailwindcss/vite`), Lucide React icons. JavaScript (ES modules) |
 | **Backend** | Node.js (22.12 or newer), Express 5, Zod 4 for validation, `cors`. JavaScript (ES modules) |
-| **Database** | SQLite, a file database, through Prisma ORM 7 with the `@prisma/adapter-better-sqlite3` driver adapter, plus Prisma Migrate |
+| **Database** | SQLite, a file database, through Prisma ORM 7 with the `@prisma/adapter-better-sqlite3` driver adapter, plus Prisma Migrate. Configured for Turso (hosted SQLite, through `@prisma/adapter-libsql`) in production |
 | **Authentication** | `jsonwebtoken` (HS256 JWT), `bcrypt` password hashing, HttpOnly session cookie |
 | **Testing** | Vitest 4, Supertest 7, `@vitest/coverage-v8` (backend); Node's built-in `node:test` runner for logic, and Vitest 4 with jsdom and React Testing Library for components (frontend) |
 | **Development tools** | npm, Oxlint (backend and frontend lint), Prisma CLI and Prisma Studio, `node --watch`, Git, GitHub Actions (CI) |
@@ -231,7 +231,8 @@ node -e "console.log(require('node:crypto').randomBytes(48).toString('hex'))"
 | --- | --- | --- |
 | `NODE_ENV` | `development` | `development`, `test` or `production`. In production the session cookie is also marked `Secure` |
 | `PORT` | `4000` | Port the API listens on |
-| `DATABASE_URL` | `file:./prisma/dev.db` | The SQLite file, relative to `backend/` |
+| `DATABASE_URL` | `file:./prisma/dev.db` | The database: a SQLite file relative to `backend/`, or the `libsql://` address of a Turso database in production |
+| `TURSO_AUTH_TOKEN` | none | Access token for a Turso database. Required when `DATABASE_URL` starts with `libsql://`; not used for a SQLite file. Never commit it |
 | `JWT_SECRET` | none: **required** | Signs session tokens. Use a long random value, keep it private, and use a different one in each environment |
 | `JWT_EXPIRES_IN` | `1d` | How long a session lasts (`1h`, `1d`, `7d`, …) |
 | `CLIENT_URL` | `http://localhost:5173` | The frontend's address. CORS allows only this origin, and cookie requests that change data must come from it |
@@ -395,7 +396,7 @@ event-ticket-booking-system/
 │   │   ├── utils/                 ApiError, JWT, session cookie, Prisma errors, sitemap, Gather Match engine, shutdown
 │   │   ├── app.js                 Express app (used by the tests)
 │   │   └── server.js              starts the HTTP server
-│   ├── tests/                     18 Vitest files (most with Supertest), setup, helpers
+│   ├── tests/                     19 Vitest files (most with Supertest), setup, helpers
 │   ├── .env.example
 │   ├── .oxlintrc.json             lint rules
 │   ├── package.json
@@ -487,7 +488,7 @@ More: [docs/testing-strategy.md](docs/testing-strategy.md).
 - **Client-side rendering only.** Search engines that run JavaScript see per-page metadata. Link-preview bots see only the defaults ([docs/ui-ux-audit.md](docs/ui-ux-audit.md#limits-of-client-side-rendering)).
 - **Gather Match is rule-based and limited to existing event data.** Five interests suggested in the brief (such as Photography or Travel) are not offered because no event category matches them, and there is no "event type" preference because events have no type field. City matching is exact, so "Bangalore" does not match "Bengaluru". Rankings do not learn from bookings or views. Details: [docs/gather-match.md](docs/gather-match.md#known-limitations).
 - **Limited automated UI tests.** Component tests cover booking, preferences and the route guards. The other pages are checked by hand, and there are no end-to-end browser tests.
-- **Not deployed.** Verified locally only; there is no hosting configuration. CI (GitHub Actions) checks every push and pull request but deploys nothing.
+- **Not deployed yet.** Verified locally only. The hosting configuration ([`render.yaml`](render.yaml), [`frontend/vercel.json`](frontend/vercel.json)) has been written but not yet used. CI (GitHub Actions) checks every push and pull request but deploys nothing.
 
 ## Documentation
 

@@ -9,6 +9,12 @@ const envSchema = z.object({
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
   PORT: z.coerce.number().int().positive().default(4000),
   DATABASE_URL: z.string().min(1).default(DEFAULT_DATABASE_URL),
+  // Access token of a Turso database. Only used when DATABASE_URL starts with libsql://.
+  TURSO_AUTH_TOKEN: z
+    .string()
+    .trim()
+    .optional()
+    .transform((token) => token || undefined),
   JWT_SECRET: z
     .string({ error: 'JWT_SECRET is required. Copy .env.example to .env and set it.' })
     .min(32, 'JWT_SECRET must be at least 32 characters long')
@@ -19,6 +25,14 @@ const envSchema = z.object({
   // site (e.g. localhost, or app.example.com and api.example.com). Use "none" only when
   // they are on different sites; the cookie is then always marked Secure (HTTPS only).
   COOKIE_SAME_SITE: z.enum(['lax', 'strict', 'none']).default('lax'),
+}).superRefine((config, context) => {
+  if (/^libsql:\/\//i.test(config.DATABASE_URL) && !config.TURSO_AUTH_TOKEN) {
+    context.addIssue({
+      code: 'custom',
+      path: ['TURSO_AUTH_TOKEN'],
+      message: 'TURSO_AUTH_TOKEN is required when DATABASE_URL points to Turso (libsql://).',
+    });
+  }
 });
 
 const result = envSchema.safeParse(process.env);

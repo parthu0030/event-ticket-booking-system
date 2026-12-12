@@ -1,0 +1,43 @@
+# Render Blueprint for the Gather API (https://render.com/docs/blueprint-spec).
+# Render creates the web service from this file. Values marked `sync: false` are not
+# stored here: Render asks for them in its dashboard when the Blueprint is first applied.
+services:
+  - type: web
+    name: gather-event-booking-api
+    runtime: node
+    plan: free
+    # Cannot be changed after the service is created. Keep the Turso database nearby.
+    region: singapore
+    rootDir: backend
+    # The Prisma CLI is a devDependency and `postinstall` runs `prisma generate`, so the
+    # build installs devDependencies even though NODE_ENV is production.
+    buildCommand: npm ci --include=dev
+    startCommand: npm start
+    healthCheckPath: /api/health
+    # Deploy a new commit only after GitHub Actions has passed for it.
+    autoDeployTrigger: checksPass
+    envVars:
+      # A Node.js version that CI tests (see .github/workflows/ci.yml).
+      - key: NODE_VERSION
+        value: "24"
+      - key: NODE_ENV
+        value: production
+      - key: JWT_EXPIRES_IN
+        value: 1d
+      # The site and its API share one origin through the Vercel proxy (frontend/vercel.json),
+      # so the session cookie is first-party and "lax" is enough.
+      - key: COOKIE_SAME_SITE
+        value: lax
+      # Render generates a random value; it never appears in this repository.
+      - key: JWT_SECRET
+        generateValue: true
+      # Entered in the Render dashboard:
+      # CLIENT_URL: the public address of the Vercel site, e.g. https://<project>.vercel.app
+      - key: CLIENT_URL
+        sync: false
+      # DATABASE_URL: the Turso database address (libsql://...)
+      - key: DATABASE_URL
+        sync: false
+      # TURSO_AUTH_TOKEN: a Turso access token for that database. Never commit it.
+      - key: TURSO_AUTH_TOKEN
+        sync: false
