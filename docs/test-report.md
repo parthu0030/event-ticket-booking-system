@@ -9,25 +9,28 @@ This report has two parts:
 
 ## Final run for submission
 
-Run again on 2026-12-12 on macOS, Node.js 25.2.1, after the final improvements (Prompt 16). The run used the working tree with the Prompt 16 changes, before they were committed; the last commit was `0da04e4`. The CI steps were also run from a fresh copy of the repository on Node.js 24.12.0 and 25.2.1, with the same results. The booking-workflow row is from the earlier run at commit `3776ef8`, and the Gather Match row from [Phase 14](#phase-14-gather-match).
+Run again on 2026-12-12 on macOS, Node.js 25.2.1, after the motion and smooth-scrolling work of Prompt 20 ([Phase 20](#phase-20-motion-and-smooth-scrolling)), on commit `cfeebe8` plus the Prompt 19 documentation and the Prompt 20 changes. The local API health row and the fresh-copy rows are from the Prompt 16 run (commit `0da04e4` plus the Prompt 16 changes); the booking-workflow row is from the run at commit `3776ef8`, and the Gather Match row from [Phase 14](#phase-14-gather-match). The live-site rows are from [Phase 18](#phase-18-production-deployment).
 
 | Check | Command | Result |
 | --- | --- | --- |
-| Backend tests | `cd backend && npm test` | **285 passed, 0 failed, 0 skipped** (18 files), nothing on stderr |
-| Backend coverage | `cd backend && npm run test:coverage` | 285 passed (12.49 s). Statements **96.91 %**, branches **94.25 %**, functions **97.84 %**, lines **97.19 %** |
+| Backend tests | `cd backend && npm test` | **297 passed, 0 failed, 0 skipped** (20 files), nothing on stderr |
+| Backend coverage | `cd backend && npm run test:coverage` | 297 passed (13.98 s). Statements **96.81 %**, branches **94.01 %**, functions **97.91 %**, lines **97.07 %** |
 | Backend lint | `cd backend && npm run lint -- --deny-warnings` | Oxlint, no findings, exit code 0 |
 | Migrations | `cd backend && npm run db:status` | 3 migrations found, "Database schema is up to date!" |
 | Schema matches migrations | `npx prisma validate`, then `npx prisma migrate diff --from-migrations prisma/migrations --to-schema prisma/schema.prisma --exit-code` | Schema valid. "No difference detected.", exit code 0 |
-| Frontend logic tests | `cd frontend && npm run test:unit` | **147 passed, 0 failed, 0 skipped** (12 files, 47 suites) |
-| Frontend component tests | `cd frontend && npm run test:components` | **27 passed, 0 failed, 0 skipped** (3 files); no React warnings, nothing on stderr |
+| Frontend logic tests | `cd frontend && npm run test:unit` | **165 passed, 0 failed, 0 skipped** (13 files, 51 suites) |
+| Frontend component tests | `cd frontend && npm run test:components` | **45 passed, 0 failed, 0 skipped** (6 files); no React warnings, nothing on stderr |
 | Frontend lint | `cd frontend && npm run lint -- --deny-warnings` | Oxlint, no findings, exit code 0 |
-| Frontend build | `cd frontend && npm run build` | Exit code 0, no warnings. JS 486.15 kB (151.19 kB gzip), CSS 49.92 kB (9.64 kB gzip). Both files are byte-identical to a build of the last commit |
+| Frontend build | `cd frontend && npm run build` | Exit code 0, no warnings. JS 494.15 kB (154.08 kB gzip), CSS 59.57 kB (11.29 kB gzip); before Prompt 20: JS 486.15 kB (151.18 kB gzip), CSS 49.92 kB (9.64 kB gzip) |
 | Dependencies | `npm audit` in `backend/` and `frontend/` | 0 vulnerabilities in each |
 | API health | `curl http://localhost:4000/api/health` | `200`, `"status":"ok","database":"connected"` |
 | CI steps from a fresh copy | The 8 steps of `.github/workflows/ci.yml`, on Node.js 24.12.0 and 25.2.1 | All 16 runs exit code 0 ([Phase 16](#phase-16-final-improvements)) |
 | Setup from a fresh copy | The README's installation steps, with a new database | Every step worked ([Phase 16](#phase-16-final-improvements)) |
 | Booking workflow against the running API | A throwaway customer, created and deleted by a script (at commit `3776ef8`) | 13 of 13 checks passed (below) |
 | Gather Match against the running API | Two throwaway customers, created and deleted by a script | 35 of 35 checks passed, including booking and cancelling a recommended event ([Phase 14](#phase-14-gather-match)) |
+| API on a throwaway Turso database | A local API on Turso, every feature, by a script | 47 of 47 after the `cfeebe8` fix (43 of 47 before it) ([Phase 18](#phase-18-production-deployment)) |
+| Live site without an account | 32 `curl` checks of the deployed site and API | 31 passed; the one failure was the script's search term, and the corrected search passed ([Phase 18](#phase-18-production-deployment)) |
+| Live site with accounts | Customer and admin flows in the browser, concurrent booking, restart, layout | Every planned check passed ([Phase 18](#phase-18-production-deployment)) |
 
 **Known failures:** none. **Skipped tests:** none.
 
@@ -82,7 +85,7 @@ All tests below are in `backend/tests/` and ran in the final run above. They go 
 ### Remaining limitations of the tests
 
 - **Concurrency runs on SQLite only.** SQLite serialises writes, so the concurrency tests show the conditional updates are correct under that model. They do not prove behaviour on a database with row-level locking (PostgreSQL, MySQL), which the project does not use.
-- **Few automated UI tests.** The frontend's 147 logic tests cover its pure logic: filters, sorting, form validation, redirects, page metadata, `robots.txt`, image sizes, and the Gather Match preference form model and sections. Its 27 component tests render the event page's booking flow, the Gather Match preferences form and the three route guards in jsdom, with the API services mocked. Other pages and the full flows were checked by hand in a browser against the running API, in each phase below and in [ui-ux-audit.md](ui-ux-audit.md). There are no end-to-end browser tests.
+- **Few automated UI tests.** The frontend's 165 logic tests cover its pure logic: filters, sorting, form validation, redirects, page metadata, `robots.txt`, image sizes, the Gather Match preference form model and sections, and the motion timing and scroll rules. Its 45 component tests render the event page's booking flow, the Gather Match preferences form, the three route guards, the dialog's closing animation, scroll restoration and scroll reveals in jsdom, with the API services mocked. jsdom does no layout or animation, so how the motion looks was checked in a browser ([Phase 20](#phase-20-motion-and-smooth-scrolling)). Other pages and the full flows were checked by hand in a browser against the running API, in each phase below and in [ui-ux-audit.md](ui-ux-audit.md). There are no end-to-end browser tests.
 - **jsdom is not a browser.** It does no layout and has no `<dialog>` modal behaviour or `ResizeObserver`; `frontend/vitest.setup.js` adds small stand-ins for the last two. Focus trapping, the dialog backdrop and responsive layout are only checked by hand.
 - **Coverage is for the backend only.** The frontend test runner (`node --test`) is not set up to measure coverage.
 - **Some red runs are recorded only in this document and the AI conversation history**, not as separate commits. Each commit contains a feature's tests together with its implementation ([tdd-evidence.md](tdd-evidence.md#what-the-repository-can-and-cannot-prove)).
@@ -115,7 +118,7 @@ npm run test:components   # components: booking flow, preferences form, route gu
 
 ## Summary
 
-Latest full run: **18 test files, 285 tests, 285 passed, 0 failed, 0 skipped** (2026-12-12, 12.49 s; see [Final run for submission](#final-run-for-submission)). Coverage: 96.91 % of statements, 94.25 % of branches, 97.84 % of functions, 97.19 % of lines.
+The backend table below is from the Prompt 16 run: **18 test files, 285 tests, 285 passed, 0 failed, 0 skipped** (2026-12-12, 12.49 s). Prompt 18 added `tests/databaseConnection.test.js` (6), `tests/prismaErrors.test.js` (4) and 2 tests in `tests/env.test.js`, so the latest run has **20 files and 297 tests**, all passing ([Final run for submission](#final-run-for-submission), [Phase 18](#phase-18-production-deployment)).
 
 | Test file | Feature | Tests | Passed | Failed |
 | --- | --- | --- | --- | --- |
@@ -139,9 +142,9 @@ Latest full run: **18 test files, 285 tests, 285 passed, 0 failed, 0 skipped** (
 | `tests/recommendations.test.js` | `GET /api/events/recommendations` on stored events and preferences; existing event routes and booking still work | 14 | 14 | 0 |
 | **Total** | | **285** | **285** | **0** |
 
-Frontend logic: **12 test files, 147 tests, 147 passed, 0 failed** (Node's built-in test runner): `frontend/src/pages/authValidation.test.js` (4, the registration password rules), `frontend/src/utils/exploreFilters.test.js` (26, the Explore page's filter and sort logic), `frontend/src/utils/authRedirect.test.js` (10, where to go after logging in or registering), `frontend/src/utils/bookingFilters.test.js` (17, My bookings filters, counts and sorting), `frontend/src/components/bookings/bookingRules.test.js` (3, when the Cancel button shows), `frontend/src/utils/adminEvents.test.js` (21, the admin events list and overview figures) `frontend/src/components/admin/eventFormModel.test.js` (17, the admin event form and add-seats validation), `frontend/src/utils/format.test.js` (2, times that do not break across lines), `frontend/src/utils/seo.test.js` (13, page titles, descriptions and structured data built only from real event fields), `frontend/src/utils/robots.test.js` (5, robots.txt), `frontend/src/utils/images.test.js` (3, responsive image candidates) and `frontend/src/utils/gatherMatch.test.js` (26, the Gather Match preference form, its validation and the recommendation sections).
+Frontend logic: **13 test files, 165 tests, 165 passed, 0 failed** (Node's built-in test runner): `frontend/src/pages/authValidation.test.js` (4, the registration password rules), `frontend/src/utils/exploreFilters.test.js` (26, the Explore page's filter and sort logic), `frontend/src/utils/authRedirect.test.js` (10, where to go after logging in or registering), `frontend/src/utils/bookingFilters.test.js` (17, My bookings filters, counts and sorting), `frontend/src/components/bookings/bookingRules.test.js` (3, when the Cancel button shows), `frontend/src/utils/adminEvents.test.js` (21, the admin events list and overview figures) `frontend/src/components/admin/eventFormModel.test.js` (17, the admin event form and add-seats validation), `frontend/src/utils/format.test.js` (2, times that do not break across lines), `frontend/src/utils/seo.test.js` (13, page titles, descriptions and structured data built only from real event fields), `frontend/src/utils/robots.test.js` (5, robots.txt), `frontend/src/utils/images.test.js` (3, responsive image candidates) `frontend/src/utils/gatherMatch.test.js` (26, the Gather Match preference form, its validation and the recommendation sections) and `frontend/src/utils/motion.test.js` (18, reduced-motion detection, reveal stagger order, what to do with the scroll position after each navigation, count-up easing).
 
-Frontend components: **3 test files, 27 tests, 27 passed, 0 failed** (Vitest with jsdom and React Testing Library, API services mocked): `frontend/src/pages/EventDetailsPage.test.jsx` (6, the booking flow), `frontend/src/components/match/PreferencesForm.test.jsx` (9, managing Gather Match preferences) and `frontend/src/components/routing/routeGuards.test.jsx` (12, `ProtectedRoute`, `AdminRoute` and `GuestRoute`). They were written after the components; see [Phase 16](#phase-16-final-improvements).
+Frontend components: **6 test files, 45 tests, 45 passed, 0 failed** (Vitest with jsdom and React Testing Library, API services mocked): `frontend/src/pages/EventDetailsPage.test.jsx` (6, the booking flow), `frontend/src/components/match/PreferencesForm.test.jsx` (9, managing Gather Match preferences) `frontend/src/components/routing/routeGuards.test.jsx` (12, `ProtectedRoute`, `AdminRoute` and `GuestRoute`), `frontend/src/components/layout/ScrollManager.test.jsx` (9, scroll position on new pages, Back, reload and `#section` links), `frontend/src/components/ui/Dialog.test.jsx` (4, the closing animation) and `frontend/src/components/ui/Reveal.test.jsx` (5, scroll reveals and the admin count-up's exact figure for screen readers). The first three were written after the components ([Phase 16](#phase-16-final-improvements)); the last three were written first ([Phase 20](#phase-20-motion-and-smooth-scrolling)).
 
 The rest of the frontend was checked with Oxlint, a production build and manual checks in a browser against the running API. Those results are in [Phase 4](#phase-4-frontend-verification), [Phase 5](#phase-5-homepage-and-event-discovery-verification), [Phase 6](#phase-6-explore-events-page), [Phase 7](#phase-7-authentication-and-sessions), [Phase 8](#phase-8-booking-management) [Phase 9](#phase-9-admin-dashboard-and-event-management), [Phase 10](#phase-10-tdd-verification-and-backend-quality-audit), [Phase 11](#phase-11-uiux-responsiveness-seo-and-performance), [Phase 14](#phase-14-gather-match) and [Phase 16](#phase-16-final-improvements).
 
@@ -207,6 +210,10 @@ Each backend feature followed Red-Green-Refactor. The failing tests were written
 | Final improvements green | 52 passed (the 3 files); 282 passed (full suite) |
 | Example secrets red | 2 failed, 4 passed (environment and admin script files) |
 | Example secrets green | 6 passed (the 2 files); 285 passed (full suite) |
+| Motion logic red (frontend) | The motion test file could not load its module: 1 failed |
+| Motion logic green (frontend) | 16 passed (motion file); 18 after two more rules ([Phase 20](#phase-20-motion-and-smooth-scrolling)) |
+| Motion components red (frontend) | 3 files failed: ScrollManager and Reveal could not load their modules; Dialog 2 failed, 2 passed |
+| Motion components green (frontend) | 45 passed (whole component suite) |
 
 ## Phase 1: API foundation (TDD record)
 
@@ -983,3 +990,218 @@ While checking the build, the CSS first came out 0.28 kB larger: Tailwind scans 
 ### Screenshots and clean-up
 
 Screenshots 11 and 12 (`/for-you` at 1440 × 900) were captured with headless Google Chrome against the running app and the development database. A throwaway account was registered from the browser with a random password that was never printed, and it saved preferences of Music and Comedy, Mumbai, ₹0–₹1,000. The account was then deleted, and its preferences with it (`ON DELETE CASCADE`). The database had 2 users, 19 events, 1 booking, 0 saved preferences and 7,029 available seats before the capture and again afterwards.
+
+## Phase 18: production deployment
+
+Checked on 2026-12-12 (Prompts 18 and 19). Gather was deployed to Vercel (website), Render (API) and Turso (database), as described in [deployment-guide.md](deployment-guide.md). Every check below was run against real services. Tests that needed an account used the user's own sign-in in the browser: the user typed every password, and the checks ran in that signed-in page, through the site's own screens or with `fetch` calls from the page (same origin, so they carry the session cookie and the site's `Origin`, like the app's own requests).
+
+### Code changes
+
+| Commit | Change | Tests |
+| --- | --- | --- |
+| `af6e140` | Driver adapter chosen from `DATABASE_URL` (better-sqlite3 for a file, libSQL for `libsql://`), `TURSO_AUTH_TOKEN` required with a Turso address, `render.yaml`, `frontend/vercel.json`, 60 s frontend timeout | New `databaseConnection.test.js` (6 tests: a relative file URL resolves; three kinds of remote address stay unchanged; each address gets the right driver) and 2 new `env.test.js` tests (a Turso address without a token exits 1 with "TURSO_AUTH_TOKEN is required when DATABASE_URL points to Turso"; with a token it starts). 293 passed, 19 files. The timeout is a single setting and has no test |
+| `cfeebe8` | Turso reports constraint failures as Prisma `P2039` with the SQLite message inside, not as `P2002`/`P2003`, so duplicates and protected deletes answered 500. `prismaErrors.js` now also recognises the messages "UNIQUE constraint failed" and "FOREIGN KEY constraint failed" | New `prismaErrors.test.js`, written before the fix. **Red:** 3 of 4 failed (unique, foreign key and the 409 mapping). **Green:** 4 passed, then 297 in the full suite (20 files) |
+
+Before the commits: backend 297/297 and lint clean; frontend 147/147 logic and 27/27 component tests, lint clean; `npm audit` 0 vulnerabilities in each app; `prisma validate`, and `prisma generate` with a `libsql://` URL, both succeeded; `render.yaml` parsed as YAML; a secret scan of the changed files found nothing. A production-style build contained `/api` as the API address, a 60 s timeout and no `localhost:4000`. As an extra check, the whole backend suite was also run in a scratch copy with the libSQL driver forced for every connection: 292 of 293 passed, and the one failure was the test that expects the better-sqlite3 driver for a file, as it should.
+
+### Rehearsal on a throwaway Turso database
+
+A Turso database created only for this check received the 3 migrations through `turso db shell`. Its tables, indexes and triggers (12 objects) were compared with the SQL Prisma generates: identical. A script then started the real API locally (`src/server.js`, `NODE_ENV=production`) against it and ran 47 checks.
+
+The **first run passed 43 of 47**. Three failures were real: a duplicate email, a duplicate event code and deleting an event that has bookings each answered 500 instead of 409 (the `P2039` problem fixed in `cfeebe8`). The fourth was a mistake in the script: it searched for the city `checkpur` when the city filter is an exact match by design. After the fix and the corrected script, **47 of 47 passed**:
+
+- Admin created with `db:create-admin`; health with the database connected.
+- Registration creates a `USER` even when the request asks for `ADMIN`; no password hash in responses; a duplicate email gets 409; a wrong password gets 401; the session cookie is `HttpOnly`.
+- Admin login; `/auth/me` 401 without a session and 200 with one.
+- Event creation by the admin; 403 for a customer; 409 for a duplicate code; 403 without an `Origin` and with another site's `Origin`; update; adding seats (12 of 12); list; case-insensitive search; filters.
+- Quantities 0 and 11 refused with 400; booking without a session 401.
+- **Concurrent bookings:** two bookings of 4 sent together for 5 seats gave one 201 and one 409, leaving 1 seat.
+- Overbooking 409; a booking of 3 takes availability to 9; booking history; another user does not see the booking and gets 404 when cancelling it; the owner cancels and the seats return to 12; a second cancel gets 409.
+- Deleting an event with bookings gets 409; without bookings, 200.
+- Gather Match preferences saved and read back; recommendations.
+- `SIGTERM`: exit code 0. After a restart, the booking, the seats and the preferences were all still there.
+- An unknown event gets 404 with no database details; Turso enforces foreign keys (`PRAGMA foreign_keys` is 1) and refuses to delete a user who has bookings.
+
+The throwaway database was then destroyed.
+
+### Production setup
+
+| Step | Result |
+| --- | --- |
+| Turso database `gather` (Singapore) | 3 migrations applied with `turso db shell`; the 12 schema objects are identical to Prisma's SQL |
+| Demo events | `npm run db:seed:demo` pointed at Turso: 19 `DEMO-` events, 18 upcoming and one past ("Winter Jazz Evening", 7 December) |
+| Render (Blueprint from `render.yaml`) | The token was missing at first, so the first deploy stopped with exactly "TURSO_AUTH_TOKEN is required when DATABASE_URL points to Turso (libsql://)". After the token was saved on the Environment page, it went live: Node.js 24.24.0, 357 packages, 0 vulnerabilities |
+| Vercel | Root directory `frontend`, Vite; `VITE_API_URL=/api` and `VITE_SITE_URL` for Production and Preview; build and deploy succeeded |
+| CI and automatic deploys | CI passed for `af6e140` and for `cfeebe8` (all 4 jobs). Render deployed `cfeebe8` by itself after CI passed |
+| Admin account | Created by the user with `npm run db:create-admin` pointed at Turso; the database then held exactly 1 `ADMIN` |
+
+### Live checks without an account
+
+A shell script ran 32 checks with `curl` against the live site and API, with no account (a dummy cookie value where a cookie was needed). 31 passed. The failure was the script's choice of search: "JAZZ" found nothing because the only jazz event is in the past, and past events are left out of search by design. Searching for "NEON TIDES" and "neon tides" found the event each time.
+
+- **API through the Vercel proxy:** health (database connected); 18 upcoming events; cities Ahmedabad, Bengaluru, Mumbai, New Delhi; unknown routes give a JSON 404; an unknown event gives 404 with no database details.
+- **Sign-in required:** `/auth/me`, creating an event and cancelling a booking each answer 401 without a session.
+- **Forgery protection:** a cookie request from another site's `Origin` gets 403; from the site's own `Origin` it is allowed, which shows the proxy passes `Origin` through.
+- **Session cookie:** `Set-Cookie` passes through the proxy as `HttpOnly; Secure; SameSite=Lax; Path=/api`, with no `Domain`.
+- **Website:** home page HTML; `X-Content-Type-Options`, `X-Frame-Options` and `Referrer-Policy` set; HSTS (`max-age=63072000; includeSubDomains; preload`). Refreshing `/explore`, an event page, `/my-bookings`, `/admin` and an unknown path all serve the app.
+- **Bundle and SEO:** the JavaScript bundle calls `/api`, has a 60 s timeout and contains no `localhost:4000`; `robots.txt` points to the live sitemap, which lists 24 live URLs.
+- **Render directly:** CORS allows only the site, with credentials, and gives another site nothing; no `X-Powered-By`; plain HTTP redirects to HTTPS.
+
+### Live checks with accounts
+
+Run from the browser on the live site. When the user's sign-in attempts are mentioned, the results are what the browser's network log recorded.
+
+**Sign-in and registration**
+
+| Check | Result |
+| --- | --- |
+| Admin login with a mistyped password | 401 "Invalid email or password" |
+| Registering with the admin's email | 409 "An account with this email already exists" (Turso's unique constraint, answered as 409 since `cfeebe8`) |
+| Registering a new customer | 201, role `USER`. This account was used for the customer checks |
+| `/auth/me` signed in | 200 with the right role (`USER`, then `ADMIN` after the admin signed in), no password hash |
+
+**Customer, before any test event existed**
+
+| Check | Result |
+| --- | --- |
+| Booking the past demo event | 400 "Bookings are closed for past events"; its page shows a disabled **Bookings closed** button |
+| Quantity 0, 11 or text | 400 each |
+| Create, edit, delete and add seats as a customer | 403 each, "You do not have permission to perform this action" |
+| `/admin` as a customer | "You don't have access to this page" |
+| Cancelling a booking that does not exist | 404 |
+| Gather Match | Music, Food & Lifestyle and Mumbai chosen in the form and saved; For You then ranked Neon Tides 80/100 and Coastal Kitchen 73/100 with their reasons |
+| Search and filters | Searching for the venue "tidewater" found Neon Tides; the Comedy button showed the 3 comedy events; `/api/events/search` by category, city, maximum price and city plus category returned only matching events; an unknown category and a reversed date range gave 400 |
+| Event details, My bookings | Complete details page; empty state |
+| Side effects | Seats of the events involved unchanged (300 and 150) |
+
+**Admin**
+
+| Check | Result |
+| --- | --- |
+| Dashboard | 19 events (18 upcoming, 1 past), 6,879 seats available, 0 tickets booked |
+| Create event (form) | `LIVE-CHECK-1`, 3 seats, 20 January 2027 at 6:00 PM, stored as 12:30 UTC (India is UTC+5:30). "Event created … is now on sale" |
+| Duplicate code (form, lower case) | 409 "An event with this code already exists" |
+| Delete an event without bookings | A second event, `LIVE-CHECK-2`, created and deleted through the confirmation dialog: 200, then 404 |
+| Edit | Name and price (₹100 → ₹150) saved; code, date and seats unchanged |
+| Add seats | 2 added: 5 of 5. Adding 0 seats: 400 |
+| Book as admin | 1 ticket booked from the event page: "Booking confirmed", seats 5 → 4, shown under the admin's My bookings |
+
+**Customer, on `LIVE-CHECK-1` (4 seats left)**
+
+| Check | Result |
+| --- | --- |
+| **Concurrent bookings:** two bookings of 3 sent at the same moment | One 201, one 409 "Only 1 seat is available"; seats 4 → 1. No overbooking |
+| Book the last seat (event page) | "Booking confirmed"; seats 1 → 0 |
+| Book a sold-out event | 409 "This event is sold out" |
+| My bookings | Only the customer's 2 bookings, not the admin's |
+| Cancel the 3-ticket booking (My bookings, confirmation dialog) | "Booking cancelled … 3 of 5 seats are now available"; seats 0 → 3 |
+| Cancel it again | 409 "This booking is already cancelled" |
+| Cancel the admin's booking | 404 "Booking not found"; seats unchanged |
+
+**Admin, last check**
+
+| Check | Result |
+| --- | --- |
+| Delete `LIVE-CHECK-1`, which has bookings | The dialog refuses before calling the API ("2 tickets have been booked for this event"); a direct `DELETE` to the API gets 409 "This event has bookings and cannot be deleted"; the event stays |
+
+### Restart, layout and console
+
+| Check | Result |
+| --- | --- |
+| Data after a restart | Render's **Restart service** replaced the running instance (new instance started 14:32:13 UTC). The test event's name and seats (3 of 5), the customer's two bookings with their statuses, and the saved preferences were identical before and after. The customer was still signed in, so `JWT_SECRET` is stable across restarts |
+| Mobile, 375 × 812 | Home, Explore, event details and My bookings: page width equals the screen (no sideways scrolling); the booking bar stays at the bottom of the event page |
+| Desktop, 1280 × 800 | Explore shows the filter sidebar and every category; no sideways scrolling |
+| Browser console | No JavaScript errors. The only entries are the browser's own "Failed to load resource" notes for responses the checks deliberately provoked (401, 400, 403, 404, 409) |
+
+### Clean-up
+
+With the user's approval, `LIVE-CHECK-1` and its 3 bookings were deleted from the Turso database with SQL matching both the event's id and its code, after counting exactly 3 bookings and 1 event to delete. Afterwards: 19 events (all `DEMO-`), 0 bookings. The test event's page answers 404, and the admin dashboard shows 6,879 seats across 18 upcoming events again. The user kept the admin account, their customer account and its saved preferences.
+
+### Not verified
+
+- Preview deployments: they share the production API through `vercel.json`, and signed-in changes from a preview should get 403 (its origin is not `CLIENT_URL`). Not tried.
+- The keep-alive workflow runs only once it is on GitHub. Turso does not define what counts as activity, so whether a daily read prevents archiving is not confirmed.
+- No load testing. Concurrency was checked with two simultaneous requests, as above.
+- How long the free API takes to wake after sleeping. At 15:21 UTC, about 20 minutes after the previous check, `/api/health` answered `200` in 0.21 s: the instance was still awake (other traffic may have reached it), so no cold start was measured. Render's dashboard says a sleeping free instance "can delay requests by 50 seconds or more"; the frontend waits up to 60 seconds.
+
+## Phase 20: motion and smooth scrolling
+
+Prompt 20 asked for smooth scrolling and restrained animation across the site without rebuilding it. No dependency was added: the animations are CSS, scroll reveals use one shared `IntersectionObserver`, and the dialog exit and page fade use the browser's Web Animations API. How it fits together: [architecture.md](architecture.md#motion-and-scrolling). The backend did not change.
+
+All local checks ran against a scratch copy of the development database (the original `backend/prisma/dev.db` was not touched), with a throwaway customer and a throwaway admin that exist only in that copy.
+
+### Red and green
+
+| Step | Result |
+| --- | --- |
+| `utils/motion.test.js` written first | **Red:** the file could not load `motion.js` (1 failed). **Green:** 16 passed |
+| `ScrollManager.test.jsx`, `Reveal.test.jsx`, `Dialog.test.jsx` written first | **Red:** 3 files failed. ScrollManager and Reveal could not load their modules; Dialog had 2 failures ("keeps the last content on screen until the closing animation ends", "marks its variant for the opening animation") and 2 passes for behaviour that already existed |
+| Green | 45 component tests passed, 165 logic tests passed |
+
+Four problems were then found in the browser. Each got a test that failed before the fix:
+
+1. **Back landed in the wrong place.** The position was restored while loading placeholders were still on the page; when they were replaced, Chrome's scroll anchoring moved it (restored at 2,600 px, ended at 3,426 px). New test "waits until loading finishes": 1 failed, 6 passed. Restoration now waits until no `aria-busy` placeholder is left.
+2. **A new page scrolled smoothly to the top** (about 800 ms), because the site-wide `scroll-behavior: smooth` also applied to the jump. The tests were changed to expect `behavior: 'instant'`: 4 failed, then passed.
+3. **A same-page `#section` link ended at y = 5.** The browser reports that change as a Back/Forward step with the first entry's shared key, so a saved position was restored instead. A new `scrollActionFor` test failed, then passed: a same-page hash change always scrolls to its section.
+4. **A fresh visit to `/` opened part-way down,** from a position saved earlier in the same tab. Two new tests failed, then passed: the first page is restored only on a reload or Back/Forward, never on a fresh visit.
+
+The guard for a malformed address such as `#%E0` was added together with its test, without a separate red run. Without it `decodeURIComponent` throws a `URIError` (reasoned from the code, not run).
+
+### Checks in the browser
+
+In the Claude browser pane (Chromium) against the local API, at desktop width:
+
+| Check | Result |
+| --- | --- |
+| Site-wide settings | `scroll-behavior: smooth`, `scroll-padding-top` 120 px, `--motion` 1 |
+| Scroll reveals | Cards below the fold stay hidden until they scroll into view, then fade up 0, 60, 120 ms … apart, capped at 300 ms |
+| New page | Opens at the top at once |
+| Back and Forward | Back restored 2,200 px and 1,500 px exactly; a reload restored 2,100 px; a fresh visit opened at 0 |
+| `#section` link | Smooth scroll; the heading stopped at 120 px from the top, below the 102 px sticky header |
+| Explore filters | Changing the category keeps the scroll position (600 px became 648 px because of the page's own results scroll) |
+| Phone filter sheet | Slides up with a fading backdrop; the page cannot scroll behind it; on close the content stays during the exit animation, then the page unlocks |
+| Register | A throwaway customer registered through the form |
+| Gather Match | Preferences saved (toast); 4 scored cards faded in |
+| Booking | Quantity 1 → 2 ticked up; the total ₹798 updated with a tick; the confirmation dialog opened with the check mark popping in, and closed with its exit animation |
+| My bookings | Cancel dialog; the badge faded to Cancelled; the toast reported 150 of 150 seats |
+| Console | No errors |
+
+### Headless checks across sizes
+
+A script drove headless Chrome over 8 pages (`/`, `/events`, an event, `/for-you`, `/login`, `/register`, `/about` and a 404) at 375, 768 and 1440 px wide, each with and without `prefers-reduced-motion`: 48 page loads.
+
+| Check | Result |
+| --- | --- |
+| Sideways scrolling | None on any page (overflow 0) |
+| Console errors | None |
+| Layout shift (CLS) | 0 on 46 of 48 loads; desktop home 0.01 with motion and 0.008 without (well under the 0.1 "good" limit) |
+| Reveals after scrolling to the bottom | None left hidden |
+| Endless animations once loaded | Only the hero backdrop's slow drift, and only on the desktop homepage (the skeleton shimmer runs only while content loads) |
+| Reduced motion | `--motion` 0, `scroll-behavior: auto`, every reveal shown at once with no animation, no drift, and the featured slideshow does not autoplay (no Pause button is shown; this was already the case before Prompt 20) |
+
+A second script signed in to the admin overview through the login form:
+
+| Check | Result |
+| --- | --- |
+| Count-up | Samples 2, 9, 13, 15, 17, 18, 19 for "19 events"; every figure ended exact (19, 18, 1, 6,879, 0 and "Not available") |
+| Reduced motion | The figures appear at once (19 in the first sample) |
+| Manage events | 10 rows, with the table's fade-up; no console errors, no sideways scrolling |
+| Log out | `200` |
+
+### Build and static checks
+
+| Check | Result |
+| --- | --- |
+| Backend `npm run test:coverage` | 297 passed, 20 files (13.98 s); 96.81 / 94.01 / 97.91 / 97.07 %; nothing on stderr |
+| Backend lint, `prisma validate`, `migrate diff --exit-code` | Clean; valid; no difference |
+| Frontend `npm run test:unit` | 165 passed (13 files, 51 suites) |
+| Frontend `npm run test:components` | 45 passed (6 files); no React warnings |
+| Frontend lint `--deny-warnings` | No findings |
+| `npm audit --omit=dev` (frontend) | 0 vulnerabilities |
+| `npm run build` | Exit 0. JS 494.15 kB (154.08 kB gzip), up 8.0 kB; CSS 59.57 kB (11.29 kB gzip), up 9.65 kB, mostly the keyframes and animation utilities. The main bundle is now 5.85 kB under Vite's 500 kB warning |
+
+### Not verified
+
+- Safari and Firefox. Every check above ran in Chromium.
+- Real phones and tablets. Phone and tablet sizes were emulated in desktop Chrome.
+- Frame rates on slow devices were not measured. The animations use only opacity and transforms, which browsers can run off the main thread.

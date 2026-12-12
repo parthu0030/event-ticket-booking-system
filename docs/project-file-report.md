@@ -8,6 +8,8 @@ A file-by-file technical report of the Gather repository (Event Ticket Booking S
 
 **Updated after the final improvements (Prompt 16, 2026-12-12).** Prompt 16 acted on most of this report's recommendations: backend hardening, component tests, a CI workflow, a backend linter, a licence, the Gather Match screenshots and documentation updates. The report now describes the working tree after those changes: 259 files, the 245 inspected plus 14 new ones. **The Prompt 16 changes are not committed yet.** Rows and findings that changed are marked "Prompt 16". [Section 16](#16-prompt-16-final-improvements) lists every new and modified file, the checks run afterwards with their results, what is still incomplete and what the author still has to do.
 
+**Deployment (Prompts 18 and 19, 2026-12-12).** The project has since been deployed (Vercel, Render, Turso), so statements below that it runs locally only, or that deployment is not implemented, are out of date. The Prompt 16 changes were committed as `87079c9`. New files: `render.yaml`, `frontend/vercel.json`, `backend/src/config/databaseAdapter.js`, `backend/tests/databaseConnection.test.js`, `backend/tests/prismaErrors.test.js`, `.github/workflows/keep-alive.yml`, `docs/deployment-guide.md` and screenshots 13–16. Changed: `backend/src/config/database.js`, `databaseUrl.js` and `env.js`, `backend/src/utils/prismaErrors.js`, `frontend/src/services/api.js` (60 s timeout), both `.env.example` files, the READMEs and several documents. The file-by-file sections below were not re-inspected for these changes; they are described in [deployment-guide.md](deployment-guide.md) and [test-report.md](test-report.md#phase-18-production-deployment).
+
 **How the inspection was done**
 
 1. Every tracked file was listed with `git ls-files` (245 files). Ignored folders and files were listed separately (see [Excluded from the inventory](#excluded-from-the-inventory)).
@@ -1744,3 +1746,15 @@ Other checks:
 3. **Write the three ✍️ parts of "My AI Usage"** in the README.
 4. **Push**, then open the repository's Actions tab and check that the first CI run passes on Node 22 and 24.
 5. Optionally, change the copyright line in the README's License section if it should name someone else.
+
+## 17. Prompt 20: motion and smooth scrolling
+
+The inventory above describes the project as inspected and after Prompt 16; it is not rewritten here. Prompt 20 added smooth scrolling and restrained animation to the frontend, with no new dependency and no backend change. Design: [architecture.md](architecture.md#motion-and-scrolling). Tests and checks: [test-report.md](test-report.md#phase-20-motion-and-smooth-scrolling).
+
+**New files (9):** `frontend/src/utils/motion.js` and `motion.test.js` (timing helpers and scroll rules, 18 tests); `hooks/useReveal.js` (shared `IntersectionObserver` for scroll reveals); `hooks/useCountUp.js` (admin figures); `components/ui/Reveal.jsx` and `Reveal.test.jsx` (5 tests); `components/ui/Dialog.test.jsx` (4 tests); `components/layout/PageTransition.jsx` (page fade); `components/layout/ScrollManager.test.jsx` (9 tests).
+
+**Renamed (1):** `components/layout/ScrollToTop.jsx` is now `ScrollManager.jsx`. Besides opening a new page at the top, it restores the position on Back and Forward and scrolls to `#section` links. Where the inventory above says `ScrollToTop`, read `ScrollManager`.
+
+**Modified (37 source files):** `index.css` (motion tokens, keyframes, smooth scrolling, dialog and reveal rules), `App.jsx`, the three layouts, the Home, Explore, Event details, For You and admin overview pages, and the components that animate: `Dialog`, `Button`, `FilterChip`, `Skeleton`, `EmptyState`, `FieldMessage`, `Alert`, `fieldUtils.js`, `ScrollRail`, `EventCard`, `EventGrid`, `EventImage`, `CategoryTiles`, `CityTiles`, `FeaturedCarousel`, `QuantitySelector`, `BookingPanel`, `MobileBookingBar`, `BookingConfirmationDialog`, `BookingCard`, `BookingStatusBadge`, `StatCard`, `EventsTable`, `Navbar`, `ProfileMenu`, `CityPicker` and `ToastProvider`. No route, API call, business rule or data model changed.
+
+**Tests after Prompt 20:** backend 297 in 20 files (unchanged); frontend 165 logic tests in 13 files and 45 component tests in 6 files, all passing on 2026-12-12.

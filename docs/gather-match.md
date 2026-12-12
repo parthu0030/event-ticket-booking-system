@@ -272,7 +272,7 @@ Coverage of the full backend suite at the end of Prompt 14: statements **96.19 %
 - **City matching is exact** (ignoring case and spaces). "Bangalore" would not match "Bengaluru".
 - **No learning.** Rankings do not adapt to what the user books or views. This is deliberate (transparent, deterministic, no tracking), but it means the user must update preferences themselves.
 - **Ranking happens per request, in memory.** At most a few hundred upcoming events this is negligible. A much larger catalogue would need filtering in the query or caching.
-- **The main JavaScript bundle grew** from 464.20 kB to 485.81 kB (151.09 kB gzipped) in Prompt 14, 14 kB under Vite's 500 kB warning. On 2026-12-12, after Prompt 16, it is 486.15 kB (151.19 kB gzipped). `/for-you` could be loaded on demand, like the admin pages, if it grows further.
+- **The main JavaScript bundle grew** from 464.20 kB to 485.81 kB (151.09 kB gzipped) in Prompt 14, 14 kB under Vite's 500 kB warning. On 2026-12-12, after Prompt 16, it is 486.15 kB (151.19 kB gzipped), and after the motion work of Prompt 20 494.15 kB (154.08 kB gzipped), 5.85 kB under the warning. `/for-you` could be loaded on demand, like the admin pages, if it grows further.
 - **Few automated UI tests.** The preferences form has component tests (jsdom, API mocked). The `/for-you` page itself was checked by hand in the browser, as described above, and is shown in screenshots 11–12.
 
 ## Files

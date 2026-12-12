@@ -38,6 +38,8 @@ flowchart LR
 | API | http://localhost:4000/api | `cd backend && npm run dev` |
 | Database | `backend/prisma/dev.db` (a file; tests use `backend/prisma/test.db`) | `cd backend && npm run db:deploy` |
 
+**In production** the same code runs on three services: the built frontend on Vercel at https://gather-event-booking.vercel.app, which forwards `/api/*` to the API on Render, which stores data in a Turso database (hosted SQLite, through `@prisma/adapter-libsql` instead of better-sqlite3). The diagram, environment variables and operations are in [deployment-guide.md](deployment-guide.md).
+
 ## Backend
 
 ### Layers
@@ -90,9 +92,9 @@ sequenceDiagram
 | `src/layouts/` | `MainLayout` (navbar and footer), `AuthLayout`, `AdminLayout` (sidebar) |
 | `src/components/` | Grouped by feature: `events`, `explore`, `bookings`, `admin`, `search`, `layout`, `routing` (`ProtectedRoute`, `GuestRoute`, `AdminRoute`) and `ui` (Button, Dialog, form fields, states) |
 | `src/context/` | `AuthProvider` (current user, login, register, logout), `CityProvider` (chosen city, kept in localStorage), `ToastProvider` |
-| `src/services/` | The single Axios instance (`api.js`: base URL, `withCredentials`, 10 s timeout, session-expiry handling) and one module per API area: `authService`, `eventService` (public and admin calls), `bookingService` |
-| `src/hooks/` | `useAsync` (loading, error and data state for API calls), `usePageMeta` (title, description, canonical, Open Graph, JSON-LD), `useAuth`, `useCity`, `useToast`, `useLogout` |
-| `src/utils/` | Pure logic with unit tests: Explore and My bookings filters, admin list figures, formatting, SEO, `robots.txt`, image sizes |
+| `src/services/` | The single Axios instance (`api.js`: base URL, `withCredentials`, 60 s timeout, session-expiry handling) and one module per API area: `authService`, `eventService` (public and admin calls), `bookingService` |
+| `src/hooks/` | `useAsync` (loading, error and data state for API calls), `usePageMeta` (title, description, canonical, Open Graph, JSON-LD), `useAuth`, `useCity`, `useToast`, `useLogout`, `useReveal` and `useCountUp` (motion) |
+| `src/utils/` | Pure logic with unit tests: Explore and My bookings filters, admin list figures, formatting, SEO, `robots.txt`, image sizes, motion timing and scroll rules (`motion.js`) |
 
 Design rules:
 
@@ -104,6 +106,23 @@ Design rules:
   - The API checks the session and the role on every request regardless.
 - **Admin pages are code-split** (`React.lazy`), so customers never download them.
 - Money arrives in paise and is formatted only for display.
+
+### Motion and scrolling
+
+Added in Prompt 20 without any new dependency: CSS for the animations, one shared `IntersectionObserver` for scroll reveals, and the browser's Web Animations API where an animation must finish before something else happens.
+
+| Part | Where | What it does |
+| --- | --- | --- |
+| Motion tokens | `src/index.css` (`@theme static`) | Easing curves (`ease-out-expo`, `ease-out-quart`, `ease-out-back`), durations (fast 160 ms, base 240 ms, slow 480 ms), the default transition, and the `animate-*` utilities with their keyframes. Entrance animations use `animation-fill-mode: backwards`, so they never hold a transform or opacity once they end |
+| Reduced motion | `src/index.css` | `--motion` is 1 normally and 0 when the system asks for reduced motion. Keyframes multiply every movement by it, so they become plain fades. Scroll reveals, the hero's slow drift, the count-up and smooth scrolling are turned off |
+| Smooth scrolling | `src/index.css` | `scroll-behavior: smooth` (only without reduced motion) and `scroll-padding-top`, so a section reached by a link is not hidden under the sticky header |
+| `ScrollManager` | `src/components/layout/ScrollManager.jsx`, rules in `utils/motion.js` (`scrollActionFor`) | A new page opens at the top straight away. Back and Forward restore the earlier position: positions are kept per history entry in `sessionStorage`, and the restore waits until no `aria-busy` loading placeholder is left and the page is tall enough (at most 4 s, and never once the reader scrolls). A `#section` link scrolls to its section. A query-only change (Explore filters) keeps the position |
+| `PageTransition` | `src/components/layout/PageTransition.jsx`, in `MainLayout` and `AdminLayout` | A 320 ms fade when the path changes (160 ms with reduced motion). Opacity only: a transform would break the `position: fixed` booking bar on phones |
+| Scroll reveal | `src/hooks/useReveal.js`, `src/components/ui/Reveal.jsx` | Cards and sections below the fold fade up as they enter the screen, staggered in reading order (60 ms apart, at most 300 ms). Without `IntersectionObserver`, or with reduced motion, they are shown at once |
+| Dialog exit | `src/components/ui/Dialog.jsx` | The dialog and its backdrop animate out before `dialog.close()`, keeping the last content on screen meanwhile. The page stays scroll-locked until the dialog has closed |
+| Count-up | `src/hooks/useCountUp.js`, `src/components/admin/StatCard.jsx` | Admin overview figures count up from 0. Screen readers get only the exact figure |
+
+Everything else is CSS on the components: hover lift and image zoom on event cards, the quantity tick and price update on the event page, the booking confirmation, menu and toast entrances, skeleton shimmer, and the hero's text and image entrance.
 
 ## Authentication flow
 
@@ -185,12 +204,14 @@ Four tables. `users`, `events` and `bookings` are linked by foreign keys with `O
 
 | File | Purpose |
 | --- | --- |
-| `backend/.env` (from `backend/.env.example`) | `PORT`, `DATABASE_URL`, `JWT_SECRET` (required, at least 32 characters), `JWT_EXPIRES_IN`, `CLIENT_URL`, `COOKIE_SAME_SITE`, and the `ADMIN_*` values used only by `db:create-admin` |
+| `backend/.env` (from `backend/.env.example`) | `PORT`, `DATABASE_URL`, `TURSO_AUTH_TOKEN` (only for a Turso database), `JWT_SECRET` (required, at least 32 characters), `JWT_EXPIRES_IN`, `CLIENT_URL`, `COOKIE_SAME_SITE`, and the `ADMIN_*` values used only by `db:create-admin` |
 | `frontend/.env` (from `frontend/.env.example`) | `VITE_API_URL` and the optional `VITE_SITE_URL`. Everything here reaches the browser, so it never holds secrets |
+| `render.yaml` | The production API on Render: build and start commands, health check, and which variables are set in Render's dashboard |
+| `frontend/vercel.json` | The production website on Vercel: `/api/*` forwarded to Render, every other path served by the app, security headers |
 
 ## What is not built
 
 - **Payments:** a booking is confirmed without payment, and the UI says so.
 - **Admin booking list:** there is no admin endpoint for bookings, so the admin overview shows booked tickets (total seats minus available seats) but not a count of bookings.
 - **Rate limiting** on login and registration is not in this repository.
-- **Deployment:** the project runs locally. It has no deployment configuration and no server-side rendering ([ui-ux-audit.md](ui-ux-audit.md#limits-of-client-side-rendering)).
+- **Server-side rendering:** the frontend is rendered in the browser only ([ui-ux-audit.md](ui-ux-audit.md#limits-of-client-side-rendering)). It is deployed as static files ([deployment-guide.md](deployment-guide.md)).

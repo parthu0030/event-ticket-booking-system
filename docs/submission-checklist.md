@@ -17,10 +17,11 @@ The final improvements (Prompt 16, 2026-12-12) changed application code again: b
 | Tests and TDD evidence | ✅ (with the limits in [tdd-evidence.md](tdd-evidence.md#what-the-repository-can-and-cannot-prove)) |
 | Frontend | ✅ |
 | Documentation and screenshots | ✅ |
-| AI conversation history | ⚠️ Exported and redacted, but it ends part-way through Prompt 12. Prompts 12–16 are in the same session and still need exporting ([steps](../prompts/README.md#not-yet-exported)) |
+| AI conversation history | ⚠️ Exported and redacted, but it ends part-way through Prompt 12. Prompts 12–20 are in the same session and still need exporting ([steps](../prompts/README.md#not-yet-exported)) |
 | "My AI Usage" | ⚠️ Three short parts must be written or confirmed by the author |
-| GitHub | ✅ Public repository created and pushed: <https://github.com/parthu0030/event-ticket-booking-system>. The Prompt 16 changes are not committed or pushed yet |
-| CI and licence | ✅ GitHub Actions workflow (runs on GitHub after the next push); Apache License 2.0 |
+| GitHub | ✅ Public repository created and pushed: <https://github.com/parthu0030/event-ticket-booking-system>. The Prompt 16 changes (`87079c9`) and the deployment code (`af6e140`, `cfeebe8`) are pushed |
+| Deployment | ✅ Live at <https://gather-event-booking.vercel.app> (Vercel, Render, Turso), checked feature by feature on the live site ([deployment-guide.md](deployment-guide.md), [test-report.md](test-report.md#phase-18-production-deployment)) |
+| CI and licence | ✅ GitHub Actions workflow, passing on GitHub for the latest pushed commits; Apache License 2.0 |
 
 ## Backend
 
@@ -53,12 +54,12 @@ Each business rule is mapped to its tests in [test-report.md](test-report.md#key
 | Backend tests pass | ✅ | `npm test` in `backend/`: **285 passed, 0 failed, 0 skipped**, 18 files |
 | Backend coverage | ✅ | `npm run test:coverage`: statements 96.91 %, branches 94.25 %, functions 97.84 %, lines 97.19 % |
 | Backend lint | ✅ | `npm run lint -- --deny-warnings` in `backend/`: no findings |
-| Frontend tests pass | ✅ | `npm test` in `frontend/`: **147 logic tests** (12 files, 47 suites) and **27 component tests** (3 files), 0 failed |
+| Frontend tests pass | ✅ | `npm test` in `frontend/`: **165 logic tests** (13 files, 51 suites) and **45 component tests** (6 files), 0 failed |
 | Tests use a real, separate database | ✅ | Tests run against `test.db`, reset before each test. A guard refuses to reset any other file ([testing-strategy.md](testing-strategy.md)) |
 | Red-Green-Refactor evidence | ✅ | The red runs of each phase are recorded in [test-report.md](test-report.md#red-green-history) and in the AI conversation history |
 | Commit history shows TDD | ⚠️ | The commits are one per phase, so each holds both tests and code, and the history does not show red states on its own. This is explained in [tdd-evidence.md](tdd-evidence.md#what-the-repository-can-and-cannot-prove). History was not rewritten |
-| UI tests | ⚠️ | 27 component tests (jsdom) cover the booking flow, Gather Match preferences and the route guards. They were written after the components. There are no end-to-end browser tests; the UI was checked by hand in a browser ([ui-ux-audit.md](ui-ux-audit.md)) |
-| Continuous integration | ✅ | [`.github/workflows/ci.yml`](../.github/workflows/ci.yml) runs on every push and pull request (Node.js 22 and 24). Its steps were run locally from a fresh copy on Node.js 24 and 25, all exit 0. It runs on GitHub after the next push |
+| UI tests | ⚠️ | 45 component tests (jsdom) cover the booking flow, Gather Match preferences, the route guards, the dialog's closing animation, scroll restoration and scroll reveals. The first 27 were written after the components; the 18 for motion and scrolling were written first ([Phase 20](test-report.md#phase-20-motion-and-smooth-scrolling)). There are no end-to-end browser tests; the UI was checked by hand in a browser ([ui-ux-audit.md](ui-ux-audit.md)) |
+| Continuous integration | ✅ | [`.github/workflows/ci.yml`](../.github/workflows/ci.yml) runs on every push and pull request (Node.js 22 and 24). Its steps were run locally from a fresh copy on Node.js 24 and 25, all exit 0. On GitHub it passed for `af6e140` and `cfeebe8` (all 4 jobs), and Render deploys a commit only after it passes |
 
 ## Frontend
 
@@ -72,7 +73,7 @@ Each business rule is mapped to its tests in [test-report.md](test-report.md#key
 | Gather Match page (`/for-you`) | ✅ | Checked in the browser with a throwaway account at desktop width, 768 px and 375 px ([test-report.md](test-report.md#phase-14-gather-match)), and in screenshots 11–12 |
 | Responsive layout | ✅ | Checked by hand at 1920, 1440, 1024, 768, 390 and 360 px ([ui-ux-audit.md](ui-ux-audit.md)), and in screenshots 09–10 |
 | Lint | ✅ | `npm run lint -- --deny-warnings`: no findings |
-| Production build | ✅ | `npm run build`: exit 0, no warnings. JavaScript 486.15 kB (151.19 kB gzipped), CSS 49.92 kB (9.64 kB gzipped). A build is not a deployment |
+| Production build | ✅ | `npm run build`: exit 0, no warnings. JavaScript 494.15 kB (154.08 kB gzipped), CSS 59.57 kB (11.29 kB gzipped). A build is not a deployment |
 
 ## Documentation
 
@@ -95,7 +96,7 @@ Each business rule is mapped to its tests in [test-report.md](test-report.md#key
 
 | Requirement | Status | Detail |
 | --- | --- | --- |
-| Exports of the AI sessions | ⚠️ | [prompts/](../prompts/README.md) has the main Claude Code session and the rate-limiting side session, exported with the Claude desktop app. The main export ends at 14:11 UTC, part-way through Prompt 12. The rest of Prompt 12 and Prompts 13–16 are in the same session; export it again now that Prompt 16 is finished ([steps](../prompts/README.md#not-yet-exported)) |
+| Exports of the AI sessions | ⚠️ | [prompts/](../prompts/README.md) has the main Claude Code session and the rate-limiting side session, exported with the Claude desktop app. The main export ends at 14:11 UTC, part-way through Prompt 12. The rest of Prompt 12 and Prompts 13–20 are in the same session; export it again once the work is finished ([steps](../prompts/README.md#not-yet-exported)) |
 | Content preserved | ✅ | Every message, reply, tool call and tool result is kept, in order. Only API request records and app state files were left out; each is listed |
 | Sensitive data removed | ✅ | Test passwords, the author's email, account IDs, unrelated local project names and the macOS username were replaced. Every replacement is counted in [prompts/README.md](../prompts/README.md#redactions). A rescan found none left |
 | Other AI tools | ⚠️ | Unknown. Prompts 03 and 06 do not appear in either session. The author must confirm and, if needed, add those conversations |
@@ -110,7 +111,8 @@ Each business rule is mapped to its tests in [test-report.md](test-report.md#key
 | Prompt 12 and 13 changes committed | ✅ | Committed together in one commit on top of the existing history, with the AI co-author trailer |
 | Gather Match changes committed | ✅ | Committed as `0e3706e` on top of the existing history, with the AI co-author trailer, and pushed with the author's approval |
 | File report committed | ✅ | Committed as `0da04e4` and pushed with the author's approval |
-| Prompt 16 changes committed | ⚠️ | Not yet. They wait for the author's approval |
+| Prompt 16 changes committed | ✅ | Committed as `87079c9` and pushed |
+| Deployment code committed | ✅ | `af6e140` (hosting configuration, Turso support) and `cfeebe8` (Turso error handling), each committed and pushed with the author's approval. The deployment documentation follows them |
 | Public GitHub repository | ✅ | <https://github.com/parthu0030/event-ticket-booking-system>, created new for this assessment and pushed with the author's approval. The README, screenshots and diagrams were checked on GitHub ([final-quality-audit.md](final-quality-audit.md#13-github-repository-status)) |
 | Large files | ✅ | The largest file is the main export, at 24.6 MB. That is under GitHub's 50 MB warning and 100 MB limit. A new export of the whole session will be larger; check its size before adding it |
 
@@ -122,11 +124,10 @@ These are stated in the README and are not hidden:
 - login rate limiting (written in a side session on branch `claude/auth-rate-limit`, but uncommitted and not merged);
 - password reset and email verification;
 - an admin list of all bookings;
-- server-side paging;
-- deployment (CI checks every push, but nothing is deployed).
+- server-side paging.
 
 ## Before submitting
 
 1. Write the three ✍️ parts of "My AI Usage" in the README.
-2. Export the main session again now that Prompt 16 is finished, redact it the same way and add it to `prompts/` as a new file, keeping the original export ([steps](../prompts/README.md#not-yet-exported)).
+2. Export the main session again now that the deployment (Prompts 18 and 19) is finished, redact it the same way and add it to `prompts/` as a new file, keeping the original export ([steps](../prompts/README.md#not-yet-exported)).
 3. Commit and push those changes to the GitHub repository, then check that the CI run on the Actions tab passes.

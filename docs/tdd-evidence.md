@@ -34,7 +34,7 @@ Each rule below was written as a failing test before the implementation, or, whe
 
 ## Test coverage by feature
 
-Backend test files (final run: 285 tests, all passing):
+Backend test files (final run: 297 tests, all passing):
 
 | Feature | Test file | Tests |
 | --- | --- | --- |
@@ -45,8 +45,10 @@ Backend test files (final run: 285 tests, all passing):
 | Bookings: booking, history, ownership, cancellation, concurrency, rollback | `bookings.test.js` | 36 |
 | Database persistence and constraints, checked from a separate process | `persistence.test.js` | 5 |
 | Admin creation script, including refusing the example password | `createAdmin.test.js` | 4 |
-| Environment configuration: the example `JWT_SECRET` is refused | `env.test.js` | 2 |
+| Environment configuration: the example `JWT_SECRET` is refused; a Turso address needs a token | `env.test.js` | 4 |
+| Database driver chosen for a SQLite file or a Turso address | `databaseConnection.test.js` | 6 |
 | Database errors no service handled, mapped to safe responses | `errorHandler.test.js` | 10 |
+| Turso's form of duplicate and foreign-key errors recognised as 409 | `prismaErrors.test.js` | 4 |
 | Graceful shutdown with a time limit | `shutdown.test.js` | 6 |
 | Gather Match engine: scoring, ranking, exclusions, sections, config validation | `gatherMatch.test.js` | 36 |
 | Gather Match preferences API: validation, persistence, ownership, reset | `preferences.test.js` | 36 |
@@ -62,13 +64,13 @@ Line coverage from `npm run test:coverage` (final run), per area of `backend/src
 | `services/auth.service.js` | 93.33 % | 87.5 % | |
 | `services/preference.service.js`, `services/recommendation.service.js` | 100 % | 100 % | Gather Match |
 | `utils/gatherMatch.js` | 99.18 % | 95.95 % | The Gather Match engine. Lines 100 %. The branches left are defensive: interests that are not a list, an event that has started passed straight to the scorer, and the last tie-break steps |
-| Controllers, routes, other utils, config | 100 % | 100 % | Every file, including `utils/shutdown.js` and `utils/prismaErrors.js`, except `config/env.js` and `config/loadEnv.js`. Their failure branches run in a separate process (`env.test.js`), which coverage does not count |
+| Controllers, routes, other utils, config | 100 % | 100 % | Every file, including `utils/shutdown.js`, `utils/prismaErrors.js` and `config/databaseAdapter.js`, except `config/env.js` and `config/loadEnv.js`. Their failure branches run in a separate process (`env.test.js`), which coverage does not count |
 | Validators | 100 % | 80–100 % | |
 | Middleware | 94.73–100 % | 50–100 % | |
 | `server.js` | 0 % | 0 % | Starts the HTTP server; the tests use the Express app in-process, so this file is never loaded |
-| **All files** | **96.91 %** | **94.25 %** | Functions 97.84 %, lines 97.19 % |
+| **All files** | **96.81 %** | **94.01 %** | Functions 97.91 %, lines 97.07 % |
 
-Frontend: 147 logic tests in 12 files cover the pure logic modules listed above, and 27 component tests in 3 files cover the booking flow, the Gather Match preferences form and the route guards. Coverage is not measured for the frontend.
+Frontend: 165 logic tests in 13 files cover the pure logic modules listed above and, since Prompt 20, the motion timing and scroll rules in `utils/motion.js`. 45 component tests in 6 files cover the booking flow, the Gather Match preferences form, the route guards, the dialog's closing animation, scroll restoration and scroll reveals ([red and green](test-report.md#phase-20-motion-and-smooth-scrolling)). Coverage is not measured for the frontend.
 
 ## Gather Match (Prompt 14)
 

@@ -6,14 +6,15 @@ Gather is a full-stack event ticket booking system built for the **Incubyte TDD 
 
 > **Status (verified locally on 2026-12-12):**
 > - The REST API, SQLite database and React frontend are implemented and connected.
-> - **Backend:** 285/285 tests pass (Vitest + Supertest), 96.91 % statement coverage; lint is clean.
-> - **Frontend:** 147/147 logic tests and 27/27 component tests pass; lint and production build succeed.
+> - **Backend:** 297/297 tests pass (Vitest + Supertest), 96.81 % statement coverage; lint is clean.
+> - **Frontend:** 165/165 logic tests and 45/45 component tests pass; lint and production build succeed.
 > - A GitHub Actions workflow runs the same checks on every push and pull request. Its steps were run locally from a fresh copy of the repository on Node.js 24 and 25.
 > - There is **no payment step**: a booking is confirmed as soon as the seats are reserved.
-> - The project runs locally and has not been deployed yet. Hosting configuration for Vercel (frontend), Render (API) and Turso (database) is in the repository. Details: [docs/test-report.md](docs/test-report.md).
+> - **Live at https://gather-event-booking.vercel.app** (deployed 2026-12-12 on Vercel, Render and Turso, all free plans). Registration, login, admin event management, booking, concurrent booking, cancellation and Gather Match were all checked on the live site, and the data survived a restart. Details: [docs/test-report.md](docs/test-report.md#phase-18-production-deployment).
 
 ## Contents
 
+- [Live demo](#live-demo)
 - [Objectives](#objectives)
 - [Features](#features)
 - [Gather Match](#gather-match)
@@ -29,6 +30,19 @@ Gather is a full-stack event ticket booking system built for the **Incubyte TDD 
 - [Documentation](#documentation)
 - [My AI Usage](#my-ai-usage)
 - [License](#license)
+
+## Live demo
+
+| | Address |
+| --- | --- |
+| **Website** | https://gather-event-booking.vercel.app |
+| **API** (through the website) | https://gather-event-booking.vercel.app/api |
+| **Health check** | https://gather-event-booking.vercel.app/api/health |
+
+- **Hosting:** the website on Vercel, the API on Render, and the data in a Turso database (hosted SQLite). The website forwards `/api` to the API, so the browser sees one site and the session cookie stays first-party. Setup, operations and recovery: [docs/deployment-guide.md](docs/deployment-guide.md).
+- **Events:** the 19 fictional demo events (`npm run db:seed:demo`). Anyone can create a customer account and book tickets; nothing is charged. Admin accounts cannot be created through the website, and no admin login is published.
+- **First request may be slow.** The free API instance sleeps after 15 minutes without traffic, and Render warns that waking it "can delay requests by 50 seconds or more"; the website waits up to 60 seconds for it.
+- **Deploys:** a push to `main` updates the website, and the API follows once CI has passed.
 
 ## Objectives
 
@@ -55,6 +69,7 @@ Gather is a full-stack event ticket booking system built for the **Incubyte TDD 
 | My bookings | ✅ Done | Status filters with counts, sorting, booking details, cancel with confirmation |
 | Admin dashboard | ✅ Done | Overview figures, a Manage events table with search, filters, sorting and paging |
 | Event creation, editing and deletion | ✅ Done, tested | Field validation that mirrors the API. Unique event codes (case-insensitive). Events with bookings cannot be deleted |
+| Motion and smooth scrolling | ✅ Done, tested | Smooth in-page scrolling, a new page opens at the top, Back and Forward restore the earlier position. Restrained entrance, hover, dialog, menu, toast and count-up animations built with CSS and the Web Animations API (no animation library). With the system's "reduce motion" setting, nothing slides, zooms or counts up; only short fades remain. See [Motion and scrolling](docs/architecture.md#motion-and-scrolling) |
 | Responsive frontend | ✅ Done, checked by hand | Checked at 1920, 1440, 1024, 768, 390 and 360 px, keyboard and contrast included ([docs/ui-ux-audit.md](docs/ui-ux-audit.md)) |
 | Payments | ❌ Not built | Bookings are free reservations; the UI says so |
 | Admin list of all bookings | ❌ Not built | There is no admin bookings endpoint, so the overview shows tickets booked (from seat counts) but not the number of bookings |
@@ -91,10 +106,11 @@ Only what the project actually uses (from the `package.json` files):
 | --- | --- |
 | **Frontend** | React 19, Vite 8, React Router 8, Axios, Tailwind CSS 4 (`@tailwindcss/vite`), Lucide React icons. JavaScript (ES modules) |
 | **Backend** | Node.js (22.12 or newer), Express 5, Zod 4 for validation, `cors`. JavaScript (ES modules) |
-| **Database** | SQLite, a file database, through Prisma ORM 7 with the `@prisma/adapter-better-sqlite3` driver adapter, plus Prisma Migrate. Configured for Turso (hosted SQLite, through `@prisma/adapter-libsql`) in production |
+| **Database** | SQLite through Prisma ORM 7, plus Prisma Migrate: a local file (`@prisma/adapter-better-sqlite3`) in development and tests, Turso (hosted SQLite, `@prisma/adapter-libsql`) in production |
 | **Authentication** | `jsonwebtoken` (HS256 JWT), `bcrypt` password hashing, HttpOnly session cookie |
 | **Testing** | Vitest 4, Supertest 7, `@vitest/coverage-v8` (backend); Node's built-in `node:test` runner for logic, and Vitest 4 with jsdom and React Testing Library for components (frontend) |
-| **Development tools** | npm, Oxlint (backend and frontend lint), Prisma CLI and Prisma Studio, `node --watch`, Git, GitHub Actions (CI) |
+| **Development tools** | npm, Oxlint (backend and frontend lint), Prisma CLI and Prisma Studio, `node --watch`, Git, GitHub Actions (CI and a daily keep-alive) |
+| **Hosting** | Vercel (website), Render (API, Node.js 24), Turso (database), all on free plans |
 
 ## Architecture
 
@@ -135,6 +151,8 @@ flowchart LR
   1. Look the booking up scoped to the owner, so another user's booking answers 404.
   2. Change `CONFIRMED` to `CANCELLED` with a conditional update.
   3. Add the seats back. A failure rolls everything back.
+
+- **In production.** The same code runs on three services: Vercel serves the built React app and forwards `/api/*` to the Express API on Render, which stores data in Turso. Turso runs SQLite, so the schema, migrations and queries are unchanged; only the driver adapter differs, chosen from `DATABASE_URL`. Diagram and details: [docs/deployment-guide.md](docs/deployment-guide.md#architecture).
 
 Full details, with sequence diagrams: [docs/architecture.md](docs/architecture.md).
 
@@ -321,11 +339,13 @@ npm run preview          # optional: serve the build locally
 
 The backend has no build step (it is plain Node.js). Start it with `npm start`, with `NODE_ENV=production` and `CLIENT_URL` set to the frontend's address.
 
-**Continuous integration.** [`.github/workflows/ci.yml`](.github/workflows/ci.yml) runs on every push and pull request, on Node.js 22 and 24. For the backend it runs `npm ci`, lint, `prisma validate` and the tests; for the frontend, `npm ci`, the tests, lint and the production build. Lint runs with `--deny-warnings` there, so any finding fails the run. No secrets are needed.
+**Deployment.** The live site is deployed from this repository: [`frontend/vercel.json`](frontend/vercel.json) for Vercel and [`render.yaml`](render.yaml) for Render, with the database on Turso. How it was set up, the environment variable names, how to apply migrations to Turso, and how to operate and recover it: [docs/deployment-guide.md](docs/deployment-guide.md).
+
+**Continuous integration.** [`.github/workflows/ci.yml`](.github/workflows/ci.yml) runs on every push and pull request, on Node.js 22 and 24. For the backend it runs `npm ci`, lint, `prisma validate` and the tests; for the frontend, `npm ci`, the tests, lint and the production build. Lint runs with `--deny-warnings` there, so any finding fails the run. No secrets are needed. Render deploys a new commit only after this workflow has passed. A second workflow, [`.github/workflows/keep-alive.yml`](.github/workflows/keep-alive.yml), reads from the live API once a day so the free Turso database is not archived for inactivity.
 
 ## API documentation
 
-Base URL: `http://localhost:4000/api`.
+Base URL: `http://localhost:4000/api` locally, `https://gather-event-booking.vercel.app/api` live.
 
 - Every response is `{ success, message, data }`, or `{ success: false, message, errors? }` on failure.
 - Money is in paise.
@@ -350,7 +370,6 @@ Base URL: `http://localhost:4000/api`.
 | PUT | `/api/users/me/preferences` | Yes | Any signed-in user | `{ interests?, preferredCity?, minBudgetInPaise?, maxBudgetInPaise?, onlyWithinBudget? }` | 200 saved preferences | 400 unknown interest, minimum above maximum, strict mode without a budget; 401; 403 origin |
 | DELETE | `/api/users/me/preferences` | Yes | Any signed-in user | — | 200 `Preferences reset` | 401; 403 origin |
 | GET | `/api/events/recommendations` | Yes | Any signed-in user | — | 200 `{ personalized, preferences, scoring, recommendations, sections }` | 401 |
-
 | POST | `/api/auth/logout` | No | — | — | 200 `Logged out`; clears the session cookie | 403 origin (when the cookie is sent from another origin) |
 | GET | `/api/auth/me` | Yes | Any signed-in user | — | 200 the current user | 401 |
 | GET | `/api/events/cities` | No | — | — | 200 the cities with upcoming events, alphabetically | — |
@@ -366,6 +385,7 @@ Captured from the running application with headless Google Chrome, at 1440 × 90
 
 - **Screenshots 01–10 (2026-12-11).** The signed-in screenshots use a throwaway account that was registered through the API, made 3 real bookings (one then cancelled) and was promoted to admin. The account and its bookings were deleted afterwards.
 - **Screenshots 11–12 (2026-12-12).** A throwaway account, registered through the API from the browser, saved real Gather Match preferences: Music and Comedy, Mumbai, ₹0–₹1,000. The scores and reasons shown are the API's actual output for those preferences. The account and its preferences were deleted afterwards, and the database's row counts were checked to be back to what they were before.
+- **Screenshots 13–16 (2026-12-12).** The **live site** at https://gather-event-booking.vercel.app, captured with headless Google Chrome and no sign-in, so only public pages are shown.
 
 | | |
 | --- | --- |
@@ -375,6 +395,8 @@ Captured from the running application with headless Google Chrome, at 1440 × 90
 | **Admin dashboard**<br/>![Admin dashboard](screenshots/07-admin-dashboard.png) | **Event management**<br/>![Manage events](screenshots/08-admin-manage-events.png) |
 | **Mobile homepage**<br/><img src="screenshots/09-home-mobile.png" alt="Mobile homepage" width="300"> | **Mobile event details with the booking bar**<br/><img src="screenshots/10-event-details-mobile.png" alt="Mobile event details" width="300"> |
 | **Gather Match: saved preferences**<br/>![Gather Match page with saved preferences](screenshots/11-for-you.png) | **Gather Match: best matches, with scores and reasons**<br/>![Gather Match best matches](screenshots/12-for-you-matches.png) |
+| **Live site: homepage**<br/>![Live homepage](screenshots/13-live-home.png) | **Live site: explore events**<br/>![Live explore events](screenshots/14-live-explore.png) |
+| **Live site: event details**<br/>![Live event details](screenshots/15-live-event-details.png) | **Live site: mobile homepage**<br/><img src="screenshots/16-live-home-mobile.png" alt="Live mobile homepage" width="300"> |
 
 ## Project structure
 
@@ -387,7 +409,7 @@ event-ticket-booking-system/
 │   │   ├── create-admin.js        npm run db:create-admin
 │   │   └── seed-demo.js           npm run db:seed:demo (opt-in)
 │   ├── src/
-│   │   ├── config/                environment validation, Prisma client, Gather Match scoring
+│   │   ├── config/                environment validation, Prisma client and driver choice (SQLite file or Turso), Gather Match scoring
 │   │   ├── routes/                auth, events, bookings, users, health, sitemap
 │   │   ├── middleware/            authenticate, authorize, validate, origin check, errors
 │   │   ├── validators/            Zod schemas
@@ -396,7 +418,7 @@ event-ticket-booking-system/
 │   │   ├── utils/                 ApiError, JWT, session cookie, Prisma errors, sitemap, Gather Match engine, shutdown
 │   │   ├── app.js                 Express app (used by the tests)
 │   │   └── server.js              starts the HTTP server
-│   ├── tests/                     19 Vitest files (most with Supertest), setup, helpers
+│   ├── tests/                     20 Vitest files (most with Supertest), setup, helpers
 │   ├── .env.example
 │   ├── .oxlintrc.json             lint rules
 │   ├── package.json
@@ -409,37 +431,42 @@ event-ticket-booking-system/
 │   │   ├── components/            admin, bookings, events, explore, layout, match, routing, search, ui (+ *.test.jsx)
 │   │   ├── layouts/               Main, Auth, Admin
 │   │   ├── context/               Auth, City, Toast providers
-│   │   ├── hooks/                 useAsync, usePageMeta, useAuth, …
+│   │   ├── hooks/                 useAsync, usePageMeta, useAuth, useReveal, useCountUp, …
 │   │   ├── services/              Axios instance and API modules
-│   │   ├── utils/                 pure logic (+ *.test.js)
+│   │   ├── utils/                 pure logic, including motion and scroll rules (+ *.test.js)
 │   │   ├── App.jsx                routes (admin pages lazy-loaded)
-│   │   └── index.css              Tailwind theme tokens
+│   │   └── index.css              Tailwind theme tokens, motion tokens and keyframes
 │   ├── index.html
 │   ├── .env.example
 │   ├── package.json
+│   ├── vercel.json                Vercel: /api forwarding, app routes, security headers
 │   ├── vite.config.js             also generates robots.txt
 │   ├── vitest.config.js           component tests (jsdom)
 │   └── vitest.setup.js            stand-ins for browser APIs jsdom lacks
-├── .github/workflows/ci.yml       GitHub Actions: lint, tests, build
-├── docs/                          architecture, API, database, Gather Match, testing, TDD, audits, file report, submission checklist
+├── .github/workflows/
+│   ├── ci.yml                     GitHub Actions: lint, tests, build
+│   └── keep-alive.yml             daily read from the live API
+├── docs/                          architecture, API, database, Gather Match, deployment, testing, TDD, audits, file report, submission checklist
 ├── prompts/                       AI conversation history
 ├── screenshots/                   real screenshots of the running app
 ├── .gitignore
 ├── LICENSE                        Apache License 2.0
-└── README.md
+├── README.md
+└── render.yaml                    Render Blueprint for the API
 ```
 
 ## Testing
 
 | Suite | Framework | Command | Result (2026-12-12) |
 | --- | --- | --- | --- |
-| Backend API and engine | Vitest 4 + Supertest, real SQLite test database | `cd backend && npm test` | **285 passed, 0 failed, 0 skipped**, 18 files |
-| Backend coverage | `@vitest/coverage-v8` | `cd backend && npm run test:coverage` | Statements 96.91 %, branches 94.25 %, functions 97.84 %, lines 97.19 % |
-| Frontend logic (unit) | `node:test` | `cd frontend && npm run test:unit` | **147 passed, 0 failed, 0 skipped**, 12 files |
-| Frontend components | Vitest 4, jsdom, React Testing Library | `cd frontend && npm run test:components` | **27 passed, 0 failed, 0 skipped**, 3 files |
+| Backend API and engine | Vitest 4 + Supertest, real SQLite test database | `cd backend && npm test` | **297 passed, 0 failed, 0 skipped**, 20 files |
+| Backend coverage | `@vitest/coverage-v8` | `cd backend && npm run test:coverage` | Statements 96.81 %, branches 94.01 %, functions 97.91 %, lines 97.07 % |
+| Frontend logic (unit) | `node:test` | `cd frontend && npm run test:unit` | **165 passed, 0 failed, 0 skipped**, 13 files |
+| Frontend components | Vitest 4, jsdom, React Testing Library | `cd frontend && npm run test:components` | **45 passed, 0 failed, 0 skipped**, 6 files |
 | Lint | Oxlint | `npm run lint` in `backend/` and in `frontend/` | No findings in either app, also with `--deny-warnings` |
 | Frontend build | Vite | `cd frontend && npm run build` | Exit 0 |
 | Dependency audit | `npm audit` | in `backend/` and in `frontend/` | 0 vulnerabilities in either app |
+| Live site | Browser and `curl`, against the deployed services | [docs/test-report.md](docs/test-report.md#phase-18-production-deployment) | Every planned check passed, including concurrent bookings and data surviving a restart |
 
 `npm test` in `frontend/` runs both frontend suites. The same commands run in CI ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)).
 
@@ -478,17 +505,20 @@ More: [docs/testing-strategy.md](docs/testing-strategy.md).
 
 - **No payments.** Bookings are confirmed immediately and nothing is charged.
 - **One ticket type per event** with a single price.
-- **No login rate limiting.** Repeated failed logins are not throttled. A production deployment should add rate limiting or lockout in front of `POST /api/auth/login`. A separate AI session wrote rate limiting on its own branch, `claude/auth-rate-limit`, but that work is uncommitted and not merged, so it is not part of this submission ([prompts/README.md](prompts/README.md#the-rate-limiting-side-session)).
+- **No login rate limiting.** Repeated failed logins are not throttled, including on the live site. Rate limiting or lockout in front of `POST /api/auth/login` is the most important addition before real use. A separate AI session wrote rate limiting on its own branch, `claude/auth-rate-limit`, but that work is uncommitted and not merged, so it is not part of this submission ([prompts/README.md](prompts/README.md#the-rate-limiting-side-session)).
 - **Stateless logout.** Logging out clears the cookie, but tokens are not revoked on the server. A token copied before logout keeps working until it expires (1 day by default).
 - **Tokens in response bodies.** Register and login also return the JWT in the JSON body, for API clients. The web app ignores it and relies on the cookie.
 - **No password reset or email verification** (there is no email service).
 - **No admin view of bookings.** There is no admin bookings endpoint.
 - **No server-side paging or sorting.** Search returns every matching upcoming event, and the Explore page sorts and pages in the browser. A large catalogue would need `limit`/`offset`.
-- **SQLite only.** Concurrency safety comes from conditional updates and SQLite's serialised writes, and it is tested under that model only.
+- **SQLite only** (a local file, or Turso in production). Concurrency safety comes from conditional updates and SQLite's serialised writes. It is tested under that model, and on the live site with two simultaneous bookings for the last seats; there has been no load testing.
 - **Client-side rendering only.** Search engines that run JavaScript see per-page metadata. Link-preview bots see only the defaults ([docs/ui-ux-audit.md](docs/ui-ux-audit.md#limits-of-client-side-rendering)).
 - **Gather Match is rule-based and limited to existing event data.** Five interests suggested in the brief (such as Photography or Travel) are not offered because no event category matches them, and there is no "event type" preference because events have no type field. City matching is exact, so "Bangalore" does not match "Bengaluru". Rankings do not learn from bookings or views. Details: [docs/gather-match.md](docs/gather-match.md#known-limitations).
-- **Limited automated UI tests.** Component tests cover booking, preferences and the route guards. The other pages are checked by hand, and there are no end-to-end browser tests.
-- **Not deployed yet.** Verified locally only. The hosting configuration ([`render.yaml`](render.yaml), [`frontend/vercel.json`](frontend/vercel.json)) has been written but not yet used. CI (GitHub Actions) checks every push and pull request but deploys nothing.
+- **Limited automated UI tests.** Component tests cover booking, preferences, the route guards, dialogs, scroll restoration and scroll reveals. The other pages are checked by hand, and there are no end-to-end browser tests.
+- **Motion checked in Chromium only.** Scrolling and animations were checked in Chrome-based browsers (the Claude browser pane and headless Chrome), at phone, tablet and desktop widths. Safari and Firefox were not tested.
+- **Free hosting plans.** The API sleeps after 15 minutes without traffic, so the first request afterwards is slow (Render says 50 seconds or more; not measured here, because the one attempt found the instance awake). Turso archives a free database after 10 days of inactivity; the daily keep-alive workflow should prevent that, but Turso does not define what counts as activity, so an archived database may still need `turso group unarchive default`. Free Turso keeps only 24 hours of point-in-time history. Details: [docs/deployment-guide.md](docs/deployment-guide.md#free-plan-limits).
+- **Preview deployments use production data.** Vercel builds a preview of every branch, and previews forward `/api` to the same production API. Signed-in changes from a preview should be refused, because its address is not `CLIENT_URL`, but this has not been tried.
+- **Schema changes are applied to Turso by hand** with the Turso shell, so Prisma's migration history is not kept there. The deployment guide records which migrations have been applied.
 
 ## Documentation
 
@@ -498,6 +528,7 @@ More: [docs/testing-strategy.md](docs/testing-strategy.md).
 | [docs/api-documentation.md](docs/api-documentation.md) | Every endpoint, with rules, status codes and real example responses |
 | [docs/database-design.md](docs/database-design.md) | ER diagram, tables, constraints, integrity rules, migrations |
 | [docs/gather-match.md](docs/gather-match.md) | Gather Match: user journey, preference model, recommendation algorithm, scoring formula, APIs, privacy, tests, limitations |
+| [docs/deployment-guide.md](docs/deployment-guide.md) | Live addresses, hosting architecture, environment variables, setup from scratch, migrations on Turso, operations, backups |
 | [docs/testing-strategy.md](docs/testing-strategy.md) | Test levels, test database isolation, conventions, what is not automated |
 | [docs/test-report.md](docs/test-report.md) | Final results, the key-rule test map, and the red-green history of every phase |
 | [docs/tdd-evidence.md](docs/tdd-evidence.md) | How TDD was applied, coverage by feature, and what the repository can and cannot prove |
