@@ -81,8 +81,8 @@ Variables already set in the shell (or by Vitest) take precedence over `.env`, w
 ```
 backend/
 ├── prisma/
-│   ├── schema.prisma          Data model: User, Event, Booking
-│   ├── migrations/            Committed SQL migrations
+│   ├── schema.prisma          Data model: User, Event, Booking, UserPreference
+│   ├── migrations/            3 committed SQL migrations
 │   ├── create-admin.js        npm run db:create-admin
 │   └── seed-demo.js           npm run db:seed:demo (optional demo data)
 ├── src/
@@ -90,24 +90,26 @@ backend/
 │   │   ├── loadEnv.js         Loads backend/.env (if present)
 │   │   ├── env.js             Validated, frozen environment config
 │   │   ├── databaseUrl.js     Resolves the SQLite path relative to backend/
-│   │   └── database.js        Shared PrismaClient (better-sqlite3 adapter, password hash omitted by default)
-│   ├── controllers/           Thin HTTP layer: auth, event, booking, health, sitemap
-│   ├── services/              Business logic and database access (booking and cancellation transactions)
-│   ├── routes/                Express routers, mounted under /api
+│   │   ├── database.js        Shared PrismaClient (better-sqlite3 adapter, password hash omitted by default)
+│   │   └── gatherMatch.js     Gather Match scoring weights, upcoming tiers, section sizes and limit
+│   ├── controllers/           Thin HTTP layer: auth, event, booking, health, sitemap, preference, recommendation
+│   ├── services/              Business logic and database access (booking and cancellation transactions, Gather Match preferences and recommendations)
+│   ├── routes/                Express routers, mounted under /api: auth, events, bookings, users, health
 │   ├── middleware/
 │   │   ├── auth.js            authenticate (session cookie or Bearer JWT) and authorize(...roles)
 │   │   ├── csrf.js            requireTrustedOrigin: cookie requests that change data must come from CLIENT_URL
 │   │   ├── validate.js        Zod validation into req.validated
 │   │   ├── notFound.js
 │   │   └── errorHandler.js    Centralized JSON error responses
-│   ├── validators/            Zod schemas: auth, event (fields, search query), booking
-│   ├── utils/                 ApiError, success-response helper, JWT helpers (HS256), session cookie helpers, Prisma error checks, XML sitemap builder
+│   ├── validators/            Zod schemas: auth, event (fields, search query), booking, Gather Match preferences
+│   ├── utils/                 ApiError, success-response helper, JWT helpers (HS256), session cookie helpers, Prisma error checks, XML sitemap builder, Gather Match engine (gatherMatch.js)
 │   ├── app.js                 Express app (exported for Supertest)
 │   └── server.js              Starts the HTTP server, handles graceful shutdown
 ├── tests/
 │   ├── setup/                 Test database URL, global setup, per-test reset
 │   ├── helpers/factories.js   Creates users, admins, events and tokens for tests
 │   ├── helpers/session.js     Reads Set-Cookie headers and builds session cookies for tests
+│   ├── helpers/readBooking.script.js  Run by persistence.test.js in a separate Node process
 │   ├── app.test.js            API conventions: 404, malformed JSON, body limit, CORS, headers
 │   ├── health.test.js         Health endpoint
 │   ├── auth.test.js           Register, login, current user, no passwords or tokens in logs
@@ -116,7 +118,13 @@ backend/
 │   ├── sessionCookie.test.js  Cookie options (Secure, SameSite) and cookie parsing
 │   ├── events.test.js         Listing, search, cities, admin access, create, update, delete and add-seats rules
 │   ├── bookings.test.js       Booking, history, ownership, cancellation, seat restoration, rollback, concurrency
-│   └── sitemap.test.js        XML sitemap: public pages and upcoming events only
+│   ├── persistence.test.js    Data read back by a separate process; database constraints
+│   ├── createAdmin.test.js    The db:create-admin script, run as a separate process
+│   ├── testDatabase.test.js   The guard that keeps tests on test.db
+│   ├── sitemap.test.js        XML sitemap: public pages and upcoming events only
+│   ├── gatherMatch.test.js    Gather Match engine: scoring, ranking, exclusions, sections, config validation
+│   ├── preferences.test.js    GET, PUT and DELETE /api/users/me/preferences: validation, persistence, ownership
+│   └── recommendations.test.js  GET /api/events/recommendations on stored events and preferences
 ├── prisma.config.js           Prisma CLI configuration (schema, migrations, datasource)
 ├── vitest.config.js
 └── .env.example
@@ -140,12 +148,14 @@ Express 5 forwards errors from async handlers to the error middleware automatica
 | POST | `/api/auth/register`, `/api/auth/login`, `/api/auth/logout` | Public |
 | GET | `/api/auth/me` | Signed in |
 | GET | `/api/events`, `/api/events/search`, `/api/events/cities`, `/api/events/:id` | Public |
+| GET | `/api/events/recommendations` | Signed in (Gather Match, ranked for the caller) |
 | POST | `/api/events` | Admin |
 | PUT, DELETE | `/api/events/:id` | Admin |
 | POST | `/api/events/:id/add-seats` | Admin |
 | POST | `/api/events/:id/book` | Signed in |
 | GET | `/api/bookings/me` | Signed in |
 | POST | `/api/bookings/:id/cancel` | Signed in (own bookings only) |
+| GET, PUT, DELETE | `/api/users/me/preferences` | Signed in (own Gather Match preferences only) |
 
 Request bodies, rules, status codes and real example responses are in [docs/api-documentation.md](../docs/api-documentation.md).
 
@@ -166,6 +176,12 @@ Request bodies, rules, status codes and real example responses are in [docs/api-
 - The seats restored are exactly the booking's `quantity`. If restoring them fails, the transaction rolls back and the booking stays `CONFIRMED`.
 - Bookings are never deleted. A cancelled booking keeps its quantity, prices and creation time, whatever happens to the event's price later.
 - These behaviours are covered in `tests/bookings.test.js`, including parallel bookings, five simultaneous cancellations and a forced failure while restoring seats.
+
+### Gather Match
+
+- Preferences (interests, preferred city, budget, "only within my budget") are stored in `user_preferences`, at most one row per user. The preference routes use the signed-in user only; there is no route that takes a user id.
+- `GET /api/events/recommendations` loads upcoming events with seats left, scores them with the pure engine in `src/utils/gatherMatch.js` (interest 40, city 25, budget 20, upcoming 10, availability 5, configured in `src/config/gatherMatch.js`) and returns them ranked, with reasons and sections. It is rule-based: no machine learning and no external service.
+- Details: [docs/gather-match.md](../docs/gather-match.md).
 
 ## Response format
 
@@ -191,7 +207,7 @@ Server errors (5xx) are logged with their cause on the server. The client only r
 - `prisma.config.js` holds the schema path, migrations path and datasource URL (Prisma 7 no longer reads the URL from `schema.prisma`).
 - The SQLite path is resolved relative to `backend/`, so the API, tests and Prisma CLI always use the same file wherever they are started from.
 - The client opens the database with `fileMustExist: true`. A missing or unmigrated database fails loudly instead of silently creating an empty file.
-- better-sqlite3 enables SQLite foreign-key enforcement by default, so the `ON DELETE RESTRICT` rules are enforced.
+- better-sqlite3 enables SQLite foreign-key enforcement by default, so the `ON DELETE RESTRICT` rules on bookings and the `ON DELETE CASCADE` rule on `user_preferences` are enforced.
 
 See [docs/database-design.md](../docs/database-design.md) for the schema.
 

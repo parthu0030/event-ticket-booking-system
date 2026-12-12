@@ -103,12 +103,13 @@ How the app talks to the API:
 
 ## Homepage and discovery
 
-Every number and list on the homepage comes from the API. The page loads upcoming events twice: once for all cities (for the city tiles) and once for the selected city (for everything else).
+Every number and list on the homepage comes from the API. The page makes one `GET /events` request for upcoming events in every city. "Explore by location" uses all of them; every other section is narrowed to the selected city in the browser. The quick filters under "Upcoming events" call `GET /events/search`.
 
 | Section | Data and behaviour |
 | --- | --- |
 | Featured carousel | Events with `isFeatured`, soonest first. If none are featured, it shows the next 4 upcoming events, labelled "Coming up" instead of "Featured". Each slide shows the image, category, date and time, venue and city, price and a "View event details" button. It has previous and next buttons and dots. It auto-advances, pauses on hover and focus, and stays still under `prefers-reduced-motion` |
 | Browse by category | The 7 categories, each with a fixed cover photo and its live count of upcoming events. A tile opens `/events?category=…`. Scrolls sideways on small screens |
+| Gather Match band | "Find events made for your interests." with an "Open Gather Match" button to `/for-you` and three category photos (`components/match/MatchPromo.jsx`) |
 | Popular right now / Featured events | See the rule below |
 | Upcoming events | Soonest first (8 cards), with quick date and category chips that call `GET /events/search`. "View all" opens Explore with the same filters |
 | Explore by location | One tile per city that has upcoming events, with its real count and top categories. A tile selects that city and opens Explore. The selected city is marked |
@@ -204,7 +205,7 @@ frontend/
 │   │   ├── match/              Gather Match: PreferencesForm, PreferenceSummary, MatchCollage, MatchPromo (homepage band)
 │   │   └── routing/            ProtectedRoute, AdminRoute, GuestRoute
 │   ├── context/                AuthProvider, CityProvider, ToastProvider
-│   ├── hooks/                  useAuth, useCity, useToast, useAsync, useDocumentTitle, useLogout
+│   ├── hooks/                  useAuth, useCity, useToast, useAsync, usePageMeta (title, meta tags, JSON-LD), useLogout
 │   ├── layouts/                MainLayout, AuthLayout, AdminLayout
 │   ├── pages/                  Route-level pages (admin pages in pages/admin)
 │   ├── services/               API access (see above)
@@ -233,14 +234,14 @@ Gather keeps its own wordmark, colours and typography, and uses none of their br
 | --- | --- | --- |
 | Background | `#FAFAF9` | `bg-canvas` |
 | Text, primary buttons | `#171717` | `text-ink`, `bg-ink` |
-| Secondary text | `#737373` | `text-muted` |
+| Secondary text | `#6E6E6E` | `text-muted` |
 | Border | `#E5E5E5` | `border-line` (also the default border colour) |
 | Subtle surface | `#F5F5F4` | `bg-subtle` |
-| Accent | `#D93636` (hover `#BD2B2B`, soft `#FDF1F1`) | `text-accent`, `bg-accent`, `bg-accent-soft` |
+| Accent | `#CF2F2F` (hover `#B52828`, soft `#FDF1F1`) | `text-accent`, `bg-accent`, `bg-accent-soft` |
 | Shadows | Card and raised | `shadow-card`, `shadow-raised` |
 | Font | Inter (Google Fonts), system sans-serif fallback | `font-sans` |
 
-Tokens are defined once in `src/index.css` with Tailwind 4's `@theme`. Design rules:
+Tokens are defined once in `src/index.css` with Tailwind 4's `@theme`. The secondary text and accent colours were darkened during the accessibility review so that small text in them reaches 4.5:1 contrast on every surface ([docs/ui-ux-audit.md](../docs/ui-ux-audit.md)). Design rules:
 
 - The accent is used sparingly: event dates, status badges and focus or error states.
 - Primary actions are black.

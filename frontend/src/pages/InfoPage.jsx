@@ -74,12 +74,13 @@ const PAGES = {
         heading: 'What Gather stores',
         body: [
           'Your name, your email address, a securely hashed version of your password (never the password itself) and the bookings you make.',
+          'If you save Gather Match preferences, Gather also stores your interests, preferred city and budget to recommend events. Gather never asks for your location. Resetting your preferences deletes them.',
         ],
       },
       {
         heading: 'In your browser',
         body: [
-          'Gather keeps your sign-in token and your chosen city in your browser’s local storage, so you stay signed in and see your city after a reload. Logging out removes the token.',
+          'Your sign-in token is kept in a cookie that Gather’s pages cannot read with scripts. Gather also saves two small items in your browser’s local storage: a note that you are signed in and your chosen city, so you stay signed in and see your city after a reload. Logging out removes the cookie and the sign-in note.',
         ],
       },
       {
